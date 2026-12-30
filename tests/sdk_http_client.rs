@@ -6,8 +6,10 @@ use laravel::http::client;
 use laravel::testing::prelude::*;
 use laravel_docusign::models::bulk_send::{BulkSendRequest, BulkSendingList};
 use laravel_docusign::models::document::Document;
-use laravel_docusign::models::envelope::{EnvelopeDefinition, TemplateRole};
-use laravel_docusign::models::powerform::PowerForm;
+use laravel_docusign::models::envelope::{
+    DocumentVisibility, DocumentVisibilityList, EnvelopeDefinition, LockRequest, TemplateRole,
+};
+use laravel_docusign::models::powerform::{ListPowerFormsParams, PowerForm};
 use laravel_docusign::models::recipient::{
     ConsoleViewRequest, CorrectViewRequest, RecipientViewRequest, Recipients, SenderViewRequest,
     Signer,
@@ -501,4 +503,122 @@ async fn templates_bulk_send_powerforms_and_admin_resources_work(app: Applicatio
         .await
         .expect("connect configs");
     let _ = docusign.groups().list().await.expect("groups");
+}
+
+#[laravel::test(app = common::create_with_docusign)]
+async fn live_discovered_docusign_v21_contracts(app: Application) {
+    let http = client::fake()
+        .with(
+            "account-d.docusign.com/oauth/token",
+            fake_oauth_token_response("tok-fix", 3600),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/signatureProviders",
+            json!({ "signatureProviders": [] }),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/envelopes/env-fix/recipients/1/document_visibility",
+            json!({ "documentVisibility": [] }),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/envelopes/env-fix/recipients/document_visibility",
+            json!({ "documentVisibility": [] }),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/envelopes/env-fix/lock",
+            json!({ "lockToken": "tok-lock-1", "lockDurationInSeconds": "120" }),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/folders/recyclebin",
+            json!({ "envelopeIds": ["tpl-del-1"] }),
+        )
+        .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/powerforms*",
+            json!({
+                "powerForms": [],
+                "startPosition": 0,
+                "endPosition": 0,
+                "resultSetSize": 0,
+                "totalSetSize": 0
+            }),
+        );
+
+    let docusign = app.resolve::<DocuSignClient>().await;
+
+    let _ = docusign
+        .accounts()
+        .list_signature_providers()
+        .await
+        .expect("camelCase signatureProviders");
+    let _ = docusign
+        .envelopes()
+        .get_document_visibility("env-fix", "1")
+        .await
+        .expect("per-recipient visibility GET");
+    let _ = docusign
+        .envelopes()
+        .update_document_visibility(
+            "env-fix",
+            &DocumentVisibilityList {
+                document_visibility: vec![DocumentVisibility {
+                    document_id: "1".into(),
+                    recipient_id: "1".into(),
+                    visible: "true".into(),
+                    rights: None,
+                }],
+            },
+        )
+        .await
+        .expect("multi-recipient visibility PUT");
+
+    let err = docusign
+        .envelopes()
+        .delete_lock("env-fix", "  ", None)
+        .await
+        .expect_err("empty lock token must be rejected");
+    assert!(matches!(err, DocuSignError::InvalidInput { .. }));
+
+    let _ = docusign
+        .envelopes()
+        .update_lock(
+            "env-fix",
+            "tok-lock-1",
+            &LockRequest {
+                lock_duration_in_seconds: Some("120".into()),
+                lock_type: Some("edit".into()),
+                ..LockRequest::default()
+            },
+        )
+        .await
+        .expect("update_lock with X-DocuSign-Edit");
+    docusign
+        .envelopes()
+        .delete_lock("env-fix", "tok-lock-1", Some("120"))
+        .await
+        .expect("delete_lock with X-DocuSign-Edit");
+
+    let pf = docusign
+        .powerforms()
+        .list(&ListPowerFormsParams::default())
+        .await
+        .expect("powerforms list with numeric pagination");
+    assert_eq!(pf.result_set_size.as_deref(), Some("0"));
+    assert_eq!(pf.total_set_size.as_deref(), Some("0"));
+
+    docusign
+        .templates()
+        .delete("tpl-del-1")
+        .await
+        .expect("templates.delete moves to recyclebin");
+
+    http.assert_sent(|req| {
+        req.url().ends_with("/envelopes/env-fix/lock")
+            && req.headers().get("x-docusign-edit").is_some_and(|v| {
+                v.to_str()
+                    .is_ok_and(|s| s.contains("tok-lock-1") && s.contains("120"))
+            })
+    });
+    http.assert_sent(|req| {
+        req.method().as_str() == "PUT" && req.url().ends_with("/folders/recyclebin")
+    });
 }

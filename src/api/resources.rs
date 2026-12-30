@@ -47,10 +47,10 @@ impl<'a> AccountsApi<'a> {
             .await
     }
 
-    /// List configured signature providers (`GET .../signature_providers`).
+    /// List configured signature providers (`GET .../signatureProviders`).
     pub async fn list_signature_providers(&self) -> Result<Value> {
         self.client
-            .get_json("/signature_providers", "accounts.signature_providers")
+            .get_json("/signatureProviders", "accounts.signature_providers")
             .await
     }
 

@@ -37,7 +37,11 @@ pub struct PowerForm {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_use_enabled: Option<String>,
     /// Current usage count.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::models::opt_string_or_number"
+    )]
     pub uses_remaining: Option<String>,
     /// Forward-compatible unknown fields.
     #[serde(flatten)]
@@ -51,12 +55,37 @@ pub struct PowerFormsResponse {
     /// Matching PowerForms.
     #[serde(default)]
     pub power_forms: Vec<PowerForm>,
-    /// Result count.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Result count (accepts JSON string or number from DocuSign).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::models::opt_string_or_number"
+    )]
     pub result_set_size: Option<String>,
-    /// Total matching PowerForms.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Total matching PowerForms (accepts JSON string or number from DocuSign).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::models::opt_string_or_number"
+    )]
     pub total_set_size: Option<String>,
+    /// Starting index position (accepts JSON string or number from DocuSign).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::models::opt_string_or_number"
+    )]
+    pub start_position: Option<String>,
+    /// Ending index position (accepts JSON string or number from DocuSign).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::models::opt_string_or_number"
+    )]
+    pub end_position: Option<String>,
+    /// Forward-compatible unknown fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// Response returned by `GET .../powerforms/senders`.

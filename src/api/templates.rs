@@ -65,10 +65,22 @@ impl<'a> TemplatesApi<'a> {
             .await
     }
 
-    /// Delete a template (`DELETE .../templates/{templateId}`).
+    /// Move a template to the Recycle Bin folder (`PUT .../folders/recyclebin`).
+    ///
+    /// DocuSign eSignature REST v2.1 has no `DELETE /templates/{templateId}` endpoint; moving a
+    /// template to `recyclebin` marks it deleted and DocuSign purges it after 24 hours.
     pub async fn delete(&self, template_id: &str) -> Result<()> {
-        let path = format!("/templates/{}", DocuSignClient::encode_segment(template_id));
-        self.client.delete_empty(&path, "templates.delete").await
+        let body = json!({ "envelopeIds": [template_id] });
+        let _ = self
+            .client
+            .put_json::<(), _, serde_json::Value>(
+                "/folders/recyclebin",
+                None,
+                &body,
+                "templates.delete",
+            )
+            .await?;
+        Ok(())
     }
 
     /// List documents attached to a template.
@@ -383,29 +395,58 @@ impl<'a> TemplatesApi<'a> {
         self.client.get_json(&path, "templates.get_lock").await
     }
 
-    /// Update template lock.
+    /// Update template lock (`PUT .../lock`).
+    ///
+    /// DocuSign requires the `X-DocuSign-Edit` header containing the `lock_token` returned by
+    /// [`Self::create_lock`].
     pub async fn update_lock(
         &self,
         template_id: &str,
+        lock_token: &str,
         request: &LockRequest,
     ) -> Result<LockInformation> {
         let path = format!(
             "/templates/{}/lock",
             DocuSignClient::encode_segment(template_id)
         );
+        let edit_header = DocuSignClient::format_edit_lock_header(
+            lock_token,
+            request.lock_duration_in_seconds.as_deref(),
+        )?;
         self.client
-            .put_json(&path, None::<&()>, request, "templates.update_lock")
+            .put_json_with_headers(
+                &path,
+                None::<&()>,
+                request,
+                &[("X-DocuSign-Edit", edit_header.as_str())],
+                "templates.update_lock",
+            )
             .await
     }
 
-    /// Release template lock.
-    pub async fn delete_lock(&self, template_id: &str) -> Result<()> {
+    /// Release template lock (`DELETE .../lock`).
+    ///
+    /// DocuSign requires the `X-DocuSign-Edit` header containing the `lock_token` returned by
+    /// [`Self::create_lock`].
+    pub async fn delete_lock(
+        &self,
+        template_id: &str,
+        lock_token: &str,
+        lock_duration_in_seconds: Option<&str>,
+    ) -> Result<()> {
         let path = format!(
             "/templates/{}/lock",
             DocuSignClient::encode_segment(template_id)
         );
+        let edit_header =
+            DocuSignClient::format_edit_lock_header(lock_token, lock_duration_in_seconds)?;
         self.client
-            .delete_empty(&path, "templates.delete_lock")
+            .delete_empty_with_headers(
+                &path,
+                None::<&()>,
+                &[("X-DocuSign-Edit", edit_header.as_str())],
+                "templates.delete_lock",
+            )
             .await
     }
 

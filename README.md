@@ -138,6 +138,7 @@ DOCUSIGN_TEST_DATABASE_URL="postgres://user:pass@127.0.0.1:5432/scratch_db" \
   cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
 DOCUSIGN_LIVE_TEST_DRAFT=true DOCUSIGN_LIVE_TEST_SENT=true \
   cargo test --test live_sandbox -- --ignored --nocapture
+cargo test --test live_sandbox_full -- --ignored --nocapture
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

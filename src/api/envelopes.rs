@@ -235,28 +235,57 @@ impl<'a> EnvelopesApi<'a> {
     }
 
     /// Update an existing envelope lock (`PUT .../lock`).
+    ///
+    /// DocuSign requires the `X-DocuSign-Edit` header containing the `lock_token` returned by
+    /// [`Self::create_lock`].
     pub async fn update_lock(
         &self,
         envelope_id: &str,
+        lock_token: &str,
         request: &LockRequest,
     ) -> Result<LockInformation> {
         let path = format!(
             "/envelopes/{}/lock",
             DocuSignClient::encode_segment(envelope_id)
         );
+        let edit_header = DocuSignClient::format_edit_lock_header(
+            lock_token,
+            request.lock_duration_in_seconds.as_deref(),
+        )?;
         self.client
-            .put_json(&path, None::<&()>, request, "envelopes.update_lock")
+            .put_json_with_headers(
+                &path,
+                None::<&()>,
+                request,
+                &[("X-DocuSign-Edit", edit_header.as_str())],
+                "envelopes.update_lock",
+            )
             .await
     }
 
     /// Release an envelope lock (`DELETE .../lock`).
-    pub async fn delete_lock(&self, envelope_id: &str) -> Result<()> {
+    ///
+    /// DocuSign requires the `X-DocuSign-Edit` header containing the `lock_token` returned by
+    /// [`Self::create_lock`].
+    pub async fn delete_lock(
+        &self,
+        envelope_id: &str,
+        lock_token: &str,
+        lock_duration_in_seconds: Option<&str>,
+    ) -> Result<()> {
         let path = format!(
             "/envelopes/{}/lock",
             DocuSignClient::encode_segment(envelope_id)
         );
+        let edit_header =
+            DocuSignClient::format_edit_lock_header(lock_token, lock_duration_in_seconds)?;
         self.client
-            .delete_empty(&path, "envelopes.delete_lock")
+            .delete_empty_with_headers(
+                &path,
+                None::<&()>,
+                &[("X-DocuSign-Edit", edit_header.as_str())],
+                "envelopes.delete_lock",
+            )
             .await
     }
 
@@ -348,28 +377,30 @@ impl<'a> EnvelopesApi<'a> {
             .await
     }
 
-    /// Get per-recipient document visibility rules (`GET .../document_visibility`).
+    /// Get per-recipient document visibility rules (`GET .../recipients/{recipientId}/document_visibility`).
+    ///
+    /// DocuSign eSignature REST v2.1 exposes document visibility reads per recipient rather than
+    /// across the whole envelope; this delegates to [`crate::api::RecipientsApi::get_document_visibility`].
     pub async fn get_document_visibility(
         &self,
         envelope_id: &str,
+        recipient_id: &str,
     ) -> Result<DocumentVisibilityList> {
-        let path = format!(
-            "/envelopes/{}/document_visibility",
-            DocuSignClient::encode_segment(envelope_id)
-        );
         self.client
-            .get_json(&path, "envelopes.get_document_visibility")
+            .recipients()
+            .get_document_visibility(envelope_id, recipient_id)
             .await
     }
 
-    /// Update per-recipient document visibility rules (`PUT .../document_visibility`).
+    /// Update document visibility rules for one or more recipients
+    /// (`PUT .../recipients/document_visibility`).
     pub async fn update_document_visibility(
         &self,
         envelope_id: &str,
         rules: &DocumentVisibilityList,
     ) -> Result<DocumentVisibilityList> {
         let path = format!(
-            "/envelopes/{}/document_visibility",
+            "/envelopes/{}/recipients/document_visibility",
             DocuSignClient::encode_segment(envelope_id)
         );
         self.client

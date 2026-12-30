@@ -332,6 +332,35 @@ impl DocuSignClient {
         }
     }
 
+    /// Format the `X-DocuSign-Edit` header JSON required by DocuSign to update or release locks.
+    pub(crate) fn format_edit_lock_header(
+        lock_token: &str,
+        lock_duration_in_seconds: Option<&str>,
+    ) -> Result<String> {
+        let token = lock_token.trim();
+        if token.is_empty() {
+            return Err(DocuSignError::InvalidInput {
+                reason: "lock_token is required for X-DocuSign-Edit header".into(),
+            });
+        }
+
+        let mut obj = serde_json::Map::new();
+        obj.insert("LockToken".to_owned(), Value::String(token.to_owned()));
+        if let Some(duration) = lock_duration_in_seconds
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            obj.insert(
+                "LockDurationInSeconds".to_owned(),
+                Value::String(duration.to_owned()),
+            );
+        }
+
+        serde_json::to_string(&Value::Object(obj)).map_err(|_| DocuSignError::InvalidInput {
+            reason: "failed to encode X-DocuSign-Edit header".into(),
+        })
+    }
+
     /// Send a **non-retried** `POST` JSON request returning decoded JSON.
     pub(crate) async fn post_json<B: Serialize, T: DeserializeOwned>(
         &self,
@@ -345,6 +374,7 @@ impl DocuSignClient {
                 relative_path,
                 None::<&()>,
                 Some(body),
+                &[],
                 operation,
             )
             .await?;
@@ -361,8 +391,28 @@ impl DocuSignClient {
         body: &B,
         operation: &'static str,
     ) -> Result<T> {
+        self.put_json_with_headers(relative_path, query, body, &[], operation)
+            .await
+    }
+
+    /// Send a **non-retried** `PUT` JSON request with optional query parameters and extra headers.
+    pub(crate) async fn put_json_with_headers<Q: Serialize, B: Serialize, T: DeserializeOwned>(
+        &self,
+        relative_path: &str,
+        query: Option<&Q>,
+        body: &B,
+        headers: &[(&str, &str)],
+        operation: &'static str,
+    ) -> Result<T> {
         let response = self
-            .send_mutating_json(Method::PUT, relative_path, query, Some(body), operation)
+            .send_mutating_json(
+                Method::PUT,
+                relative_path,
+                query,
+                Some(body),
+                headers,
+                operation,
+            )
             .await?;
         response
             .json::<T>()
@@ -416,7 +466,14 @@ impl DocuSignClient {
         operation: &'static str,
     ) -> Result<T> {
         let response = self
-            .send_mutating_json(Method::DELETE, relative_path, None::<&()>, body, operation)
+            .send_mutating_json(
+                Method::DELETE,
+                relative_path,
+                None::<&()>,
+                body,
+                &[],
+                operation,
+            )
             .await?;
         response
             .json::<T>()
@@ -429,12 +486,25 @@ impl DocuSignClient {
         relative_path: &str,
         operation: &'static str,
     ) -> Result<()> {
+        self.delete_empty_with_headers(relative_path, None::<&()>, &[], operation)
+            .await
+    }
+
+    /// Send a **non-retried** `DELETE` request with optional query params and extra headers expecting an empty 2xx response.
+    pub(crate) async fn delete_empty_with_headers<Q: Serialize>(
+        &self,
+        relative_path: &str,
+        query: Option<&Q>,
+        headers: &[(&str, &str)],
+        operation: &'static str,
+    ) -> Result<()> {
         let _ = self
             .send_mutating_json(
                 Method::DELETE,
                 relative_path,
-                None::<&()>,
+                query,
                 None::<&Value>,
+                headers,
                 operation,
             )
             .await?;
@@ -501,6 +571,7 @@ impl DocuSignClient {
         relative_path: &str,
         query: Option<&Q>,
         body: Option<&B>,
+        headers: &[(&str, &str)],
         operation: &'static str,
     ) -> Result<Response> {
         let (token, account) = self.resolve_auth().await?;
@@ -521,6 +592,10 @@ impl DocuSignClient {
         .token(token.expose_secret())
         .timeout(self.config.request_timeout)
         .accept_json();
+
+        for (name, value) in headers {
+            req = req.header(name, *value);
+        }
 
         if let Some(q) = query {
             req = req.query(q);
