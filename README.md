@@ -2,6 +2,9 @@
 
 Full-featured **DocuSign eSignature REST API v2.1** package for [`laravel-rust`](https://github.com/laravel/rust-framework) (`0.7`).
 
+- **Landing Page:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/
+- **Documentation:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/docs.html
+
 ## Features
 
 - **OAuth 2.0**: JWT User Grant (RS256 via `jsonwebtoken` + `aws-lc-rs`, cached via `laravel::cache` with proactive refresh buffer, `consent_required` detection), Authorization Code Grant + PKCE S256, token refresh, and dynamic `/oauth/userinfo` base URI resolution.

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — laravel-docusign</title>
+  <meta name="description" content="Complete documentation for laravel-docusign: installation, configuration, OAuth 2.0, eSignature REST API v2.1, Connect HMAC webhooks, lifecycle store, queue jobs, console commands, and testing.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <div style="display:flex;align-items:center;gap:0.65rem;">
+        <button type="button" class="icon-btn mobile-menu-btn" data-sidebar-toggle>Menu</button>
+        <a class="brand" href="index.html">
+          <span class="brand-mark">DS</span>
+          <span>laravel-docusign</span>
+        </a>
+      </div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="docs.html" class="active">Documentation</a>
+        <a href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" data-theme-toggle>Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" aria-label="Documentation sections">
+      <input type="search" class="docs-search" placeholder="Filter documentation..." data-docs-search aria-label="Filter documentation">
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Getting Started</div>
+        <a href="#getting-started" class="active">Installation &amp; Features</a>
+        <a href="#service-provider">Service Provider</a>
+        <a href="#configuration">Configuration Reference</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Authentication</div>
+        <a href="#oauth-jwt">JWT User Grant &amp; Caching</a>
+        <a href="#oauth-auth-code">Auth Code + PKCE</a>
+        <a href="#userinfo">Account &amp; UserInfo</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">eSignature REST v2.1</div>
+        <a href="#api-reference">Client Overview</a>
+        <a href="#envelopes">Envelopes</a>
+        <a href="#documents">Documents &amp; Streaming</a>
+        <a href="#recipients-tabs">Recipients &amp; Tabs</a>
+        <a href="#views">Embedded Views</a>
+        <a href="#templates">Templates &amp; Composites</a>
+        <a href="#bulk-powerforms">Bulk Send &amp; PowerForms</a>
+        <a href="#admin-resources">Accounts, Brands, Connect &amp; More</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Webhooks &amp; Lifecycle</div>
+        <a href="#webhooks">Connect HMAC Webhooks</a>
+        <a href="#lifecycle">Multi-Attempt Lifecycle</a>
+        <a href="#handoff">Document Handoff Sink</a>
+        <a href="#migrations">Database Schema</a>
+        <a href="#jobs-events">Queued Jobs &amp; Events</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Operations</div>
+        <a href="#commands">Console Commands</a>
+        <a href="#security">Security &amp; Redaction</a>
+        <a href="#testing">Testing &amp; Live Sandbox</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </div>
+    </aside>
+
+    <main class="docs-content">
+      <div id="getting-started">
+        <span class="eyebrow">Documentation &middot; v0.1.0</span>
+        <h1>laravel-docusign</h1>
+        <p style="font-size:1.05rem;color:var(--text-muted);margin-top:0;">
+          Complete guide for integrating DocuSign eSignature REST API v2.1 into <code>laravel-rust</code> (0.7) applications.
+        </p>
+
+        <h3>Requirements</h3>
+        <ul>
+          <li><code>laravel-rust</code> <code>&gt;=0.7, &lt;0.8</code> (with a database driver feature such as <code>database-postgres</code>, <code>database-sqlite</code>, or <code>database-mysql</code> when default features are enabled)</li>
+          <li>Rust <code>1.99+</code>, edition <code>2024</code></li>
+        </ul>
+
+        <h3>Cargo Installation</h3>
+        <div class="code-wrap"><pre><code><span class="tok-cm"># Full package (default: database feature enabled)</span>
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+
+<span class="tok-cm"># Pure HTTP SDK + webhook verification only (no migrations/models/jobs)</span>
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", default-features = false }
+
+<span class="tok-cm"># Optional Redis feature flag</span>
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["redis"] }</code></pre></div>
+      </div>
+
+      <section class="docs-section" id="service-provider">
+        <h2>Service Provider</h2>
+        <p>Register <code>DocuSignServiceProvider</code> inside <code>src/app.rs</code>. It discovers <code>DocuSignConfig</code> from the environment, binds <code>DocuSignClient</code> as a singleton, registers commands and jobs via <code>app.discover(...)</code>, attaches migrations (with <code>database</code> enabled), validates configuration at boot, and optionally registers the built-in webhook route.</p>
+        <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel::Application;
+<span class="tok-kw">use</span> laravel_docusign::{DocuSignServiceProvider, RegistersDocuSign};
+
+<span class="tok-ty">Application</span>::configure()
+    .with_providers(|providers| {
+        providers.add(DocuSignServiceProvider);
+    })
+    .with_services(|app| {
+        <span class="tok-cm">// Optional: receive completed signed PDFs &amp; certificates transiently</span>
+        app.docusign_handoff(MyRecordsSink);
+    });</code></pre></div>
+        <div class="callout callout-info">
+          <strong>Fail-closed boot validation:</strong> If both <code>DOCUSIGN_API_ENABLED=false</code> and <code>DOCUSIGN_WEBHOOK_ENABLED=false</code>, boot succeeds cleanly before credentials are provisioned. When <code>DOCUSIGN_WEBHOOK_ENABLED=true</code>, boot fails unless at least one HMAC secret is configured. When <code>DOCUSIGN_API_ENABLED=true</code>, boot requires a valid <code>DOCUSIGN_OAUTH_HOST</code> and <code>DOCUSIGN_INTEGRATION_KEY</code>.
+        </div>
+      </section>
+
+      <section class="docs-section" id="configuration">
+        <h2>Configuration Reference</h2>
+        <p>All settings live in <code>DocuSignConfig</code> (<code>#[derive(Section)]</code>) and are loaded from environment variables. The custom <code>Debug</code> implementation redacts private keys, client secrets, and HMAC keys.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Environment Variable</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>DOCUSIGN_API_ENABLED</code></td><td><code>false</code></td><td>Fail-closed kill switch checked before every outbound HTTP call.</td></tr>
+              <tr><td><code>DOCUSIGN_INTEGRATION_KEY</code></td><td>&mdash;</td><td>DocuSign Integration Key (OAuth client ID).</td></tr>
+              <tr><td><code>DOCUSIGN_CLIENT_SECRET</code></td><td>&mdash;</td><td>Optional client secret (required for Authorization Code Grant only).</td></tr>
+              <tr><td><code>DOCUSIGN_IMPERSONATED_USER_ID</code></td><td>&mdash;</td><td>DocuSign User ID (GUID) for JWT User Grant.</td></tr>
+              <tr><td><code>DOCUSIGN_ACCOUNT_ID</code></td><td>&mdash;</td><td>API Account ID (GUID). Resolved via <code>/oauth/userinfo</code> if omitted.</td></tr>
+              <tr><td><code>DOCUSIGN_RSA_PRIVATE_KEY</code></td><td>&mdash;</td><td>Inline RSA private key PEM (supports literal newlines or <code>\n</code> escapes).</td></tr>
+              <tr><td><code>DOCUSIGN_RSA_PRIVATE_KEY_PATH</code></td><td>&mdash;</td><td>Filesystem path fallback for the RSA private key PEM.</td></tr>
+              <tr><td><code>DOCUSIGN_OAUTH_HOST</code></td><td><code>https://account-d.docusign.com</code></td><td>OAuth host (use <code>https://account.docusign.com</code> in production).</td></tr>
+              <tr><td><code>DOCUSIGN_BASE_PATH</code></td><td>&mdash;</td><td>Optional REST override (e.g. <code>https://demo.docusign.net/restapi</code>).</td></tr>
+              <tr><td><code>DOCUSIGN_AUTH_SCOPES</code></td><td><code>signature impersonation</code></td><td>Space-separated OAuth scopes for JWT Grant.</td></tr>
+              <tr><td><code>DOCUSIGN_TOKEN_CACHE_KEY</code></td><td><code>laravel_docusign:access_token</code></td><td>Cache key for the JWT access token.</td></tr>
+              <tr><td><code>DOCUSIGN_TOKEN_REFRESH_BUFFER_SECONDS</code></td><td><code>600</code></td><td>Renew cached tokens this many seconds before expiry.</td></tr>
+              <tr><td><code>DOCUSIGN_CONNECT_HMAC_KEYS</code></td><td>&mdash;</td><td>Comma-separated active HMAC-SHA256 secrets for key rotation.</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_ENABLED</code></td><td><code>false</code></td><td>Register the built-in webhook route automatically.</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_PATH</code></td><td><code>/webhooks/docusign</code></td><td>Webhook route path (prefixed with <code>/api</code> when group is <code>api</code>).</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_GROUP</code></td><td><code>api</code></td><td><code>api</code> (no CSRF middleware, <code>/api</code> prefix) or <code>web</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_MAX_BODY_BYTES</code></td><td><code>2097152</code></td><td>Maximum raw body size (2 MiB) before returning HTTP <code>413</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_UNKNOWN_ENVELOPE_STATUS</code></td><td><code>200</code></td><td>HTTP status returned for valid-HMAC unknown envelopes (<code>200</code> or <code>503</code>).</td></tr>
+              <tr><td><code>DOCUSIGN_WEBHOOK_QUEUE</code></td><td><code>docusign_webhooks</code></td><td>Named queue for <code>ProcessDocuSignWebhookJob</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_DISPATCH_QUEUE</code></td><td><code>docusign_dispatch</code></td><td>Named queue for <code>ReconcileUnknownAttemptJob</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_DOCUMENTS_QUEUE</code></td><td><code>docusign_documents</code></td><td>Named queue for <code>RetrieveCompletedDocumentsJob</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_CONNECT_TIMEOUT_SECONDS</code></td><td><code>10</code></td><td>Outbound HTTP connect timeout.</td></tr>
+              <tr><td><code>DOCUSIGN_REQUEST_TIMEOUT_SECONDS</code></td><td><code>30</code></td><td>Outbound HTTP request timeout.</td></tr>
+              <tr><td><code>DOCUSIGN_MAX_DOCUMENT_BYTES</code></td><td><code>26214400</code></td><td>Streaming byte cap (25 MiB) for downloaded PDFs/certificates.</td></tr>
+              <tr><td><code>DOCUSIGN_MAX_RETRIES</code></td><td><code>3</code></td><td>Max retries for idempotent <code>GET</code>/<code>HEAD</code> requests only.</td></tr>
+              <tr><td><code>DOCUSIGN_RETRY_BASE_DELAY_MS</code></td><td><code>200</code></td><td>Exponential backoff base delay in milliseconds.</td></tr>
+              <tr><td><code>DOCUSIGN_RECEIPT_LEASE_SECONDS</code></td><td><code>300</code></td><td>Lease duration before a stuck <code>processing</code> receipt is re-armed.</td></tr>
+              <tr><td><code>DOCUSIGN_RECEIPT_MAX_ATTEMPTS</code></td><td><code>5</code></td><td>Maximum receipt claim attempts before transitioning to <code>failed</code>.</td></tr>
+              <tr><td><code>DOCUSIGN_LOG_SAFE_MODE</code></td><td><code>true</code></td><td>Strip raw upstream error messages to avoid leaking echoed PHI.</td></tr>
+              <tr><td><code>DOCUSIGN_AUTO_HANDOFF_DOCUMENTS</code></td><td><code>true</code></td><td>Auto-dispatch document retrieval when an attempt hits <code>signing_completed</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="docs-section" id="oauth-jwt">
+        <h2>JWT User Grant &amp; Caching</h2>
+        <p>Server-to-server integrations use <code>client.oauth().access_token()</code>, which caches tokens in <code>laravel::cache</code> (memory, database, or Redis) and refreshes proactively before expiry.</p>
+        <div class="code-wrap"><pre><code><span class="tok-cm">// Recommended: cached JWT access token (reused across requests)</span>
+<span class="tok-kw">let</span> token = docusign.oauth().access_token().await?;
+
+<span class="tok-cm">// Generate a one-time consent URL if consent_required is returned</span>
+<span class="tok-kw">let</span> consent_url = docusign.oauth().consent_url(
+    <span class="tok-str">"https://app.example.com/docusign/callback"</span>,
+    None,
+)?;
+
+<span class="tok-cm">// Clear cached token and UserInfo</span>
+docusign.oauth().clear_cache().await;</code></pre></div>
+        <p>When DocuSign returns <code>consent_required</code>, the package maps it to <code>DocuSignError::ConsentRequired { consent_url }</code>. Other OAuth failures sanitize both <code>error</code> and <code>error_description</code> into <code>DocuSignError::AuthFailed { status, code }</code>.</p>
+      </section>
+
+      <section class="docs-section" id="oauth-auth-code">
+        <h2>Authorization Code Grant + PKCE S256</h2>
+        <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel_docusign::generate_pkce_pair;
+
+<span class="tok-kw">let</span> pkce = generate_pkce_pair();
+<span class="tok-kw">let</span> auth_url = docusign.oauth().authorization_url(
+    <span class="tok-str">"https://app.example.com/callback"</span>,
+    Some(<span class="tok-str">"signature extended"</span>),
+    Some(&amp;csrf_state),
+    Some(&amp;pkce.challenge),
+)?;
+
+<span class="tok-cm">// On callback:</span>
+<span class="tok-kw">let</span> tokens = docusign.oauth().exchange_authorization_code(
+    &amp;code,
+    <span class="tok-str">"https://app.example.com/callback"</span>,
+    Some(pkce.verifier()),
+).await?;
+
+<span class="tok-cm">// Use the user's token for a scoped client:</span>
+<span class="tok-kw">let</span> user_client = docusign.with_access_token(tokens.access_token());</code></pre></div>
+      </section>
+
+      <section class="docs-section" id="userinfo">
+        <h2>Account &amp; UserInfo Resolution</h2>
+        <p>If <code>DOCUSIGN_BASE_PATH</code> and <code>DOCUSIGN_ACCOUNT_ID</code> are both set, no extra lookup is made. Otherwise <code>resolve_account(&amp;token)</code> queries <code>GET /oauth/userinfo</code>, picks the matching account (or <code>is_default</code>), appends <code>/restapi</code>, and caches the result for one hour. You can also target an explicit account per call via <code>docusign.with_account(account_id, base_uri)</code>.</p>
+      </section>
+
+      <section class="docs-section" id="api-reference">
+        <h2>eSignature REST API v2.1 Overview</h2>
+        <p><code>DocuSignClient</code> is built directly on <code>laravel::http::client</code>. All path segments are percent-encoded to prevent traversal injection. Only idempotent <code>GET</code>/<code>HEAD</code> requests retry on transient <code>429</code>/<code>5xx</code>/connection errors (honoring <code>Retry-After</code>); mutating <code>POST</code>/<code>PUT</code>/<code>DELETE</code> calls are <strong>never</strong> auto-retried.</p>
+      </section>
+
+      <section class="docs-section" id="envelopes">
+        <h2>Envelopes (<code>client.envelopes()</code>)</h2>
+        <ul>
+          <li><code>create(&amp;EnvelopeDefinition)</code> &mdash; draft (<code>"created"</code>) or sent (<code>"sent"</code>). Never auto-retried. Check <code>err.is_ambiguous_outcome()</code> on error!</li>
+          <li><code>get(envelope_id, include)</code> &mdash; optional expansion (e.g. <code>"recipients,documents,tabs,custom_fields"</code>).</li>
+          <li><code>list_status_changes(&amp;ListStatusChangesParams)</code> &mdash; supports <code>from_date</code>, <code>to_date</code>, <code>status</code>, <code>envelope_ids</code>, <code>transaction_ids</code>, <code>folder_ids</code>, <code>search_text</code>, pagination.</li>
+          <li><code>reconcile_by_transaction_id(tx_id)</code> &mdash; queries DocuSign's 7-day <code>transaction_ids</code> lookup window to resolve <code>dispatch_unknown</code> timeouts.</li>
+          <li><code>update(envelope_id, &amp;EnvelopeUpdateRequest, resend_envelope, advanced_update)</code></li>
+          <li><code>void(envelope_id, voided_reason)</code> &mdash; validates non-empty <code>voided_reason</code> client-side.</li>
+          <li><code>send_draft(envelope_id)</code>, <code>resend(envelope_id)</code> (email-signing only, no new billed envelope), <code>delete_to_recyclebin(envelope_id)</code>.</li>
+          <li><code>get_audit_events</code>, <code>get_form_data</code>, <code>get_comments_transcript</code>.</li>
+          <li>Locks: <code>create_lock</code>, <code>get_lock</code>, <code>update_lock</code>, <code>delete_lock</code>.</li>
+          <li>Notifications &amp; email settings: <code>get_notification_settings</code> / <code>update_notification_settings</code>, full CRUD on <code>email_settings</code>.</li>
+          <li>Visibility: <code>get_document_visibility</code> / <code>update_document_visibility</code>.</li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="documents">
+        <h2>Documents &amp; Streaming Downloads (<code>client.documents()</code>)</h2>
+        <p>Downloads stream chunks via <code>laravel::http::client</code> and enforce <code>DOCUSIGN_MAX_DOCUMENT_BYTES</code> both against <code>Content-Length</code> upfront and while accumulating bytes, returning <code>DocuSignError::ResponseTooLarge</code> before exhausting memory.</p>
+        <div class="code-wrap"><pre><code><span class="tok-cm">// Fetch both combined PDF and Certificate of Completion transiently in memory</span>
+<span class="tok-kw">let</span> bundle = docusign.documents().download_completed_bundle(&amp;envelope_id).await?;
+<span class="tok-kw">let</span> pdf_bytes: &amp;[u8] = &amp;bundle.combined_pdf.bytes;
+<span class="tok-kw">let</span> cert_bytes: &amp;[u8] = &amp;bundle.certificate_pdf.bytes;</code></pre></div>
+        <p>Also supports <code>list</code>, <code>download</code>, <code>download_combined</code>, <code>download_certificate</code>, <code>download_archive</code>, <code>download_portfolio</code>, <code>add_documents</code>, <code>delete_documents</code>, <code>upload_raw</code>, <code>get_page_image</code>, document custom fields CRUD, and envelope attachments CRUD.</p>
+      </section>
+
+      <section class="docs-section" id="recipients-tabs">
+        <h2>Recipients &amp; Tabs (<code>recipients()</code> &amp; <code>tabs()</code>)</h2>
+        <p>Supports all DocuSign v2.1 recipient collections: <code>signers</code>, <code>carbon_copies</code>, <code>certified_deliveries</code>, <code>in_person_signers</code>, <code>editors</code>, <code>intermediaries</code>, <code>agents</code>, <code>witnesses</code>, and <code>notary_hosts</code>.</p>
+        <p>Supports all tab types in <code>models::tabs::Tabs</code>: <code>SignHereTab</code> (<code>::anchor</code> and <code>::at</code>), <code>InitialHereTab</code>, <code>BasicTab</code> (date signed, full name, email, attachments, draw, notarize), <code>TextTab</code>, <code>CheckboxTab</code>, <code>RadioGroupTab</code>, <code>ListTab</code>, <code>ButtonTab</code> (approve/decline/view), and <code>FormulaTab</code>.</p>
+      </section>
+
+      <section class="docs-section" id="views">
+        <h2>Embedded Views (<code>client.views()</code>)</h2>
+        <p>Every view endpoint returns a redacted <code>SigningUrl</code> wrapper. It does <strong>not</strong> implement <code>Display</code> or <code>Serialize</code>, and its <code>Debug</code> output always renders <code>SigningUrl([REDACTED])</code>. Recipient view URLs are one-time use and expire ~300 seconds pre-open; once opened, session length follows DocuSign account settings.</p>
+        <ul>
+          <li><code>create_recipient_view(envelope_id, &amp;RecipientViewRequest)</code></li>
+          <li><code>create_sender_view(envelope_id, &amp;SenderViewRequest)</code></li>
+          <li><code>create_correct_view(envelope_id, &amp;CorrectViewRequest)</code></li>
+          <li><code>create_console_view(&amp;ConsoleViewRequest)</code></li>
+          <li><code>create_template_edit_view(template_id, &amp;EditViewRequest)</code></li>
+          <li><code>create_recipient_preview</code>, <code>create_template_recipient_preview</code>, <code>create_shared_recipient_view</code></li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="templates">
+        <h2>Templates &amp; Composite Templates (<code>client.templates()</code>)</h2>
+        <p>Full CRUD for templates, template documents, recipients, tabs, custom fields, notifications, and locks, plus two convenience helpers: <code>create_envelope_from_template(...)</code> and <code>create_envelope_from_composite_templates(...)</code>.</p>
+      </section>
+
+      <section class="docs-section" id="bulk-powerforms">
+        <h2>Bulk Send v2 &amp; PowerForms</h2>
+        <ul>
+          <li><code>bulk_send()</code>: <code>list_sending_lists</code>, <code>get_sending_list</code>, <code>create_sending_list</code>, <code>update_sending_list</code>, <code>delete_sending_list</code>, <code>test_send</code>, <code>send</code> (never auto-retried), <code>list_batches</code>, <code>get_batch_status</code>, <code>get_batch_envelopes</code>, <code>batch_action</code> (<code>resend</code>, <code>void</code>, <code>pause</code>, <code>resume</code>).</li>
+          <li><code>powerforms()</code>: <code>list</code>, <code>get</code>, <code>create</code>, <code>update</code>, <code>delete</code>, <code>list_senders</code>, <code>get_form_data</code>.</li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="admin-resources">
+        <h2>Accounts, Brands, Folders, Custom Fields, Connect, Users &amp; Groups</h2>
+        <ul>
+          <li><code>accounts()</code>: account info, settings get/update, signature providers, consumer disclosure.</li>
+          <li><code>brands()</code>: CRUD + brand logo upload/delete (note: restricted developer plans may return <code>ACCOUNT_LACKS_PERMISSIONS</code>).</li>
+          <li><code>folders()</code>: list, list items, move envelopes, search folders.</li>
+          <li><code>custom_fields()</code>: envelope-level and account-level custom fields CRUD.</li>
+          <li><code>connect()</code>: configuration CRUD, logs, failures, delete logs, retry failures.</li>
+          <li><code>users()</code>: list, get, create, delete, profile get/update, settings get/update.</li>
+          <li><code>groups()</code>: groups CRUD, signing groups CRUD, permission profiles.</li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="webhooks">
+        <h2>Connect HMAC Webhooks</h2>
+        <p>When <code>DOCUSIGN_WEBHOOK_ENABLED=true</code>, <code>DocuSignServiceProvider</code> registers <code>POST</code> pointing to <code>laravel_docusign::webhook_handler</code>. Under <code>DOCUSIGN_WEBHOOK_GROUP=api</code>, <code>laravel-rust</code> mounts it at <code>/api/webhooks/docusign</code> without CSRF middleware. To expose it on a dedicated host/path (such as <code>ext.example.com/webhooks/docusign</code>), leave <code>DOCUSIGN_WEBHOOK_ENABLED=false</code> and mount <code>webhook_handler</code> directly on your host router.</p>
+
+        <ol>
+          <li><strong>Byte cap:</strong> rejects bodies exceeding <code>DOCUSIGN_WEBHOOK_MAX_BODY_BYTES</code> with HTTP <code>413</code>.</li>
+          <li><strong>Constant-time HMAC:</strong> checks every <code>X-DocuSign-Signature-1..N</code> header against all secrets in <code>DOCUSIGN_CONNECT_HMAC_KEYS</code> (multi-key rotation). Fails closed with <code>401</code> if zero secrets or signatures exist; invalid payloads are <strong>never</strong> persisted.</li>
+          <li><strong>Canonical deduplication:</strong> <code>dedupe_key_hash</code> hashes <code>configurationId|envelopeId|event|generatedDateTime|recipientId</code> — intentionally excluding <code>retryCount</code> so Connect retries deduplicate cleanly.</li>
+          <li><strong>Encrypted DB-first outbox:</strong> encrypts raw JSON body via <code>laravel::crypt::encrypt_string</code> (<code>APP_KEY</code>), persists as <code>pending_enqueue</code>, dispatches <code>ProcessDocuSignWebhookJob</code>, then returns <code>200</code> with <code>{ "data": { "received": true, "duplicate": false } }</code>. Queue unavailability returns <code>503</code> so Connect retries while the outbox sweep recovers.</li>
+          <li><strong>Unknown envelopes:</strong> valid-HMAC webhooks with no matching attempt row are persisted as <code>unresolved</code> (never dropped) and return <code>DOCUSIGN_WEBHOOK_UNKNOWN_ENVELOPE_STATUS</code> (default <code>200</code>).</li>
+        </ol>
+
+        <div class="callout callout-warn">
+          <strong>JSON pre-parse note:</strong> When a caller sends malformed JSON with <code>Content-Type: application/json</code>, <code>laravel::http::Request</code> rejects it with HTTP <code>400 Invalid JSON body</code> before the handler executes. Valid JSON bodies over the byte limit return HTTP <code>413</code> from <code>webhook_handler</code>.
+        </div>
+      </section>
+
+      <section class="docs-section" id="lifecycle">
+        <h2>Multi-Attempt Lifecycle</h2>
+        <p>The package never assumes one permanent DocuSign envelope per logical request. Instead, <code>docusign_envelope_attempts</code> separates:</p>
+        <ul>
+          <li><code>request_ref</code> (your domain request ID, not globally unique)</li>
+          <li><code>id</code> (the attempt row ID — declines, voids, corrections, and re-signs spawn new attempts)</li>
+          <li><code>envelope_id</code> (nullable DocuSign GUID assigned once known)</li>
+        </ul>
+        <p>A partial unique index enforces at most one active attempt per <code>request_ref</code> on PostgreSQL and SQLite. Critically, <code>AttemptState::DispatchUnknown</code> keeps <code>is_active = true</code> so no duplicate envelope can race an unresolved network timeout until reconciled via <code>transaction_ids</code>.</p>
+      </section>
+
+      <section class="docs-section" id="handoff">
+        <h2>Document Handoff Sink</h2>
+        <p><code>laravel-docusign</code> never stores clinical or legal PDFs in its own database. After an envelope transitions to <code>signing_completed</code>, <code>RetrieveCompletedDocumentsJob</code> downloads the combined PDF and Certificate of Completion transiently in memory and passes them to your registered <code>DocumentHandoffSink</code> with <code>idempotency_key = "{request_ref}:{attempt_id}"</code>.</p>
+        <div class="callout callout-ok">
+          <strong>Authoritative completion invariant:</strong> Empty document references are rejected as retryable failures. <code>HandoffState::StoredConfirmed</code> is set <strong>only</strong> after your sink returns a non-empty <code>StoredArtifactRef</code>.
+        </div>
+      </section>
+
+      <section class="docs-section" id="migrations">
+        <h2>Database Schema</h2>
+        <p>Enabled by the default <code>database</code> feature and registered automatically via <code>DocuSignServiceProvider</code>:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Table</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>docusign_envelope_attempts</code></td><td>Multi-attempt tracking, opaque correlation ref, UUID <code>transaction_id</code>, nullable vendor <code>envelope_id</code>, lifecycle &amp; handoff states, active-attempt partial unique index.</td></tr>
+              <tr><td><code>docusign_envelope_recipients</code></td><td>Minimal signer lifecycle only (<code>recipient_id</code>, role, mode, routing order, opaque <code>client_user_id</code>, status, timestamps) — no signer names or emails stored.</td></tr>
+              <tr><td><code>docusign_event_receipts</code></td><td>Durable outbox with unique <code>dedupe_key_hash</code>, raw <code>payload_hash</code>, encrypted raw body (<code>#[serde(skip)]</code>), lease timestamp, attempt count, and sanitized error code.</td></tr>
+              <tr><td><code>docusign_attempt_events</code></td><td>Immutable PHI-free audit trail of every state transition (<code>from_state</code> &rarr; <code>to_state</code>, <code>source</code>, <code>reason_code</code>, <code>request_id</code>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="docs-section" id="jobs-events">
+        <h2>Queued Jobs &amp; Events</h2>
+        <h3>Jobs (<code>database</code> feature)</h3>
+        <ul>
+          <li><code>ProcessDocuSignWebhookJob</code> (<code>docusign.process_webhook</code>, queue <code>docusign_webhooks</code>, 5 tries) &mdash; atomically claims receipts with lease semantics, verifies optional <code>external_correlation_ref</code> custom field (quarantines mismatches as <code>unresolved</code>), updates recipient &amp; monotonic attempt state.</li>
+          <li><code>ReconcileUnknownAttemptJob</code> (<code>docusign.reconcile_unknown</code>, queue <code>docusign_dispatch</code>, 3 tries) &mdash; resolves <code>dispatch_unknown</code> via <code>transaction_ids</code>.</li>
+          <li><code>RetrieveCompletedDocumentsJob</code> (<code>docusign.retrieve_documents</code>, queue <code>docusign_documents</code>, 3 tries) &mdash; downloads completed PDF bundle transiently and invokes <code>DocumentHandoffSink</code>.</li>
+        </ul>
+        <h3>Events (PHI-free metadata only)</h3>
+        <ul>
+          <li><code>DocuSignWebhookReceived</code></li>
+          <li><code>DocuSignEnvelopeStatusChanged</code></li>
+          <li><code>DocuSignDocumentsStored</code></li>
+          <li><code>DocuSignDocumentsHandoffFailed</code></li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="commands">
+        <h2>Console Commands</h2>
+        <div class="code-wrap"><pre><code><span class="tok-cm"># Validate config, private key, and optional live JWT + UserInfo handshake</span>
+laravel docusign:verify --live
+
+<span class="tok-cm"># Show enabled flags and DB counts of attempts &amp; receipts by state</span>
+laravel docusign:status
+
+<span class="tok-cm"># Generate X-DocuSign-Signature-1 for local curl testing</span>
+laravel docusign:webhook:sign payload.json
+
+<span class="tok-cm"># Sweep pending_enqueue, expired processing leases, and optional unresolved rows</span>
+laravel docusign:receipts:sweep --resolve-unresolved --dry-run
+
+<span class="tok-cm"># Reconcile dispatch_unknown attempts via transaction_ids (+ optional active poll)</span>
+laravel docusign:reconcile --poll-active</code></pre></div>
+      </section>
+
+      <section class="docs-section" id="security">
+        <h2>Security &amp; Redaction</h2>
+        <ul>
+          <li><code>unsafe_code = "forbid"</code> and <code>missing_docs = "warn"</code> enforced crate-wide.</li>
+          <li><code>SigningUrl</code> omits <code>Display</code> &amp; <code>Serialize</code> and redacts <code>Debug</code>. Return with <code>CACHE_CONTROL_NO_STORE</code>.</li>
+          <li><code>AccessToken</code>, <code>TokenResponse</code>, <code>PkcePair</code>, <code>DocuSignConfig</code>, <code>Document</code>, <code>DownloadedDocument</code>, and <code>CompletedArtifact</code> redact secrets and raw bytes in <code>Debug</code>.</li>
+          <li><code>DocuSignConfig.log_safe_mode</code> defaults to <code>true</code>, stripping upstream vendor error message bodies while keeping sanitized identifier codes.</li>
+          <li><code>generate_correlation_ref</code> and <code>generate_client_user_id</code> use CSPRNG 128-bit hex so sequential database IDs and personal data never appear in vendor-visible fields.</li>
+        </ul>
+      </section>
+
+      <section class="docs-section" id="testing">
+        <h2>Testing &amp; Live Sandbox</h2>
+        <p>Every request flows through <code>laravel::http::client</code>, so <code>client::fake()</code> intercepts all OAuth and REST API calls inside <code>#[laravel::test]</code> without network access.</p>
+        <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel::http::client;
+<span class="tok-kw">use</span> laravel_docusign::testing::{
+    FakeHandoffSink, fake_oauth_token_response, sample_connect_payload, signed_webhook_header,
+};
+
+<span class="tok-kw">let</span> http = client::fake()
+    .with(<span class="tok-str">"account-d.docusign.com/oauth/token"</span>, fake_oauth_token_response(<span class="tok-str">"tok"</span>, <span class="tok-num">3600</span>));</code></pre></div>
+        <h3>Running the Package Test Suite</h3>
+        <div class="code-wrap"><pre><code>cargo test
+cargo test --no-default-features
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+
+<span class="tok-cm"># Optional live DocuSign demo sandbox test (uses .env + local PEM file)</span>
+DOCUSIGN_LIVE_TEST_DRAFT=true cargo test --test live_sandbox -- --ignored --nocapture</code></pre></div>
+      </section>
+
+      <section class="docs-section" id="troubleshooting">
+        <h2>Troubleshooting</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Symptom</th><th>Cause &amp; Fix</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>ConsentRequired</code></td>
+                <td>Open the returned <code>consent_url</code> in a browser once using a redirect URI registered on your DocuSign Integration Key app.</td>
+              </tr>
+              <tr>
+                <td><code>400 invalid_grant</code> on rapid uncached JWT calls</td>
+                <td>Use <code>client.oauth().access_token()</code> (cached) instead of calling <code>request_jwt_token()</code> back-to-back.</td>
+              </tr>
+              <tr>
+                <td><code>ACCOUNT_LACKS_PERMISSIONS</code> on <code>brands().list()</code></td>
+                <td>Some restricted developer demo plans (such as <code>DEVCENTER_DEMO_RESTRICTED_JUNE2025</code>) do not enable Branding APIs.</td>
+              </tr>
+              <tr>
+                <td><code>404</code> on <code>/webhooks/docusign</code></td>
+                <td>With <code>DOCUSIGN_WEBHOOK_GROUP=api</code>, <code>laravel-rust</code> prefixes the route with <code>/api</code> (<code>/api/webhooks/docusign</code>).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer" style="border-top:1px solid var(--border);">
+    <div class="container footer-inner">
+      <div><strong>laravel-docusign</strong> &middot; MIT License</div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/mostafaismaileltawel/laravel-rust-docusign/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

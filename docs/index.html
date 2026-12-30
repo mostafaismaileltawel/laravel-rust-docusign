@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>laravel-docusign — DocuSign eSignature v2.1 for laravel-rust</title>
+  <meta name="description" content="Full-featured DocuSign eSignature REST API v2.1 package for laravel-rust 0.7: OAuth JWT & PKCE, Connect HMAC webhooks, durable multi-attempt lifecycle, queue jobs, console commands, and test fakes.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">DS</span>
+        <span>laravel-docusign</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html" class="active">Home</a>
+        <a href="#features">Features</a>
+        <a href="#lifecycle">Lifecycle</a>
+        <a href="docs.html">Documentation</a>
+        <a href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" data-theme-toggle>Dark</button>
+        <a class="btn btn-primary" style="padding:0.42rem 0.85rem;font-size:0.84rem;" href="docs.html">Read Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <span class="pill">v0.1.0 &middot; Built for laravel-rust 0.7 &middot; Rust 2024</span>
+        <h1>Production-grade <span class="accent">DocuSign eSignature</span> for Laravel for Rust.</h1>
+        <p class="lead">
+          Full eSignature REST API v2.1 coverage with OAuth JWT &amp; PKCE, constant-time Connect HMAC webhooks,
+          encrypted outbox receipts, multi-attempt lifecycle safety, queue jobs, console commands, and offline test fakes.
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="docs.html#getting-started">Get Started</a>
+          <a class="btn btn-secondary" href="docs.html#api-reference">API Reference</a>
+          <a class="btn btn-secondary" href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
+
+        <div class="install-box" id="install-snippet">
+          <span class="label">Cargo.toml</span>laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+          <button type="button" class="copy-btn" data-copy-target="install-snippet">Copy</button>
+        </div>
+
+        <div class="hero-meta">
+          <span><span class="dot-ok"></span>Verified live on DocuSign Demo Sandbox</span>
+          <span>unsafe_code = "forbid"</span>
+          <span>MIT Licensed</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding: 1.5rem 0;">
+      <div class="container">
+        <div class="stats-grid">
+          <div class="stat">
+            <strong>15 APIs</strong>
+            <span>Full eSignature REST v2.1 clients</span>
+          </div>
+          <div class="stat">
+            <strong>JWT + PKCE</strong>
+            <span>Cached OAuth 2.0 &amp; UserInfo resolution</span>
+          </div>
+          <div class="stat">
+            <strong>HMAC Rotation</strong>
+            <span>Constant-time Connect 2.0 verification</span>
+          </div>
+          <div class="stat">
+            <strong>4 Migrations</strong>
+            <span>Multi-attempt store &amp; encrypted outbox</span>
+          </div>
+          <div class="stat">
+            <strong>5 Commands</strong>
+            <span>Verify, status, sign, sweep, reconcile</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Built for Safety &amp; Ergonomics</span>
+          <h2>Everything a Laravel for Rust app needs for eSignature</h2>
+          <p>Designed around strict vendor isolation, fail-closed defaults, redacted secret types, and zero-surprise runtime behavior.</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">API</div>
+            <h3>Complete eSignature v2.1</h3>
+            <p>Typed clients for Envelopes, Documents, Recipients, Tabs, Embedded Views, Templates, Composite Templates, Bulk Send v2, PowerForms, Brands, Folders, Custom Fields, Connect, Users, and Groups.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">KEY</div>
+            <h3>OAuth 2.0 JWT &amp; Auth Code</h3>
+            <p>RS256 JWT User Grant signed with <code>jsonwebtoken</code> + <code>aws-lc-rs</code>, cached via <code>laravel::cache</code> with proactive refresh buffer, <code>consent_required</code> detection, and PKCE S256 Auth Code flow.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">SIG</div>
+            <h3>Hardened Connect Webhooks</h3>
+            <p>Constant-time HMAC-SHA256 verification across <code>X-DocuSign-Signature-1..N</code> with multi-key rotation, byte-cap guards, invalid-HMAC non-storage, and canonical JSON SIM dedupe excluding <code>retryCount</code>.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">LCK</div>
+            <h3>No Duplicate Billed Envelopes</h3>
+            <p><code>POST /envelopes</code> is never auto-retried. Timeouts transition to <code>dispatch_unknown</code> and stay active under a partial unique index until reconciled via <code>transaction_ids</code>.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">RED</div>
+            <h3>Zero-Leakage Security Types</h3>
+            <p><code>SigningUrl</code> omits <code>Display</code> &amp; <code>Serialize</code> and redacts <code>Debug</code>. <code>AccessToken</code>, <code>DocuSignConfig</code>, <code>DownloadedDocument</code>, and <code>CompletedArtifact</code> hide secrets and raw PDF bytes.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">TST</div>
+            <h3>First-Class Testing Fakes</h3>
+            <p>Built directly on <code>laravel::http::client</code> so <code>client::fake()</code> intercepts every call offline. Ships <code>FakeHandoffSink</code>, signed webhook builders, and sample JSON SIM fixtures.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="code">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Expressive API</span>
+          <h2>Fits natively into <code>laravel-rust</code></h2>
+          <p>Register one service provider, inject <code>DocuSignClient</code>, and plug in your own document storage sink without coupling your domain tables to DocuSign types.</p>
+        </div>
+
+        <div class="tabs" data-tabs>
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="setup" role="tab">Service Provider</button>
+            <button type="button" class="tab-btn" data-tab="envelope" role="tab">Envelope &amp; Embedded Sign</button>
+            <button type="button" class="tab-btn" data-tab="webhook" role="tab">Webhooks &amp; HMAC</button>
+            <button type="button" class="tab-btn" data-tab="handoff" role="tab">Document Handoff</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="setup">
+            <p class="tab-note">Register <code>DocuSignServiceProvider</code> in <code>src/app.rs</code> to wire config discovery, migrations, commands, queue jobs, and the optional webhook route.</p>
+            <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel::Application;
+<span class="tok-kw">use</span> laravel_docusign::{DocuSignServiceProvider, RegistersDocuSign};
+
+<span class="tok-ty">Application</span>::configure()
+    .with_providers(|providers| {
+        providers.add(DocuSignServiceProvider);
+    })
+    .with_services(|app| {
+        <span class="tok-cm">// Optional: plug in your authoritative document store sink</span>
+        app.docusign_handoff(MyRecordsSink);
+    });</code></pre></div>
+          </div>
+
+          <div class="tab-panel" data-panel="envelope">
+            <p class="tab-note">Create an envelope with an opaque <code>transaction_id</code> and <code>client_user_id</code>, then request an ephemeral redacted <code>SigningUrl</code> on demand.</p>
+            <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel_docusign::{
+    DocuSignClient, CACHE_CONTROL_NO_STORE,
+    generate_client_user_id, generate_transaction_id,
+};
+<span class="tok-kw">use</span> laravel_docusign::models::document::Document;
+<span class="tok-kw">use</span> laravel_docusign::models::envelope::EnvelopeDefinition;
+<span class="tok-kw">use</span> laravel_docusign::models::recipient::{Recipients, RecipientViewRequest, Signer};
+<span class="tok-kw">use</span> laravel_docusign::models::tabs::{SignHereTab, Tabs};
+
+<span class="tok-kw">let</span> client_user_id = generate_client_user_id();
+<span class="tok-kw">let</span> summary = docusign.envelopes().create(&amp;EnvelopeDefinition {
+    status: Some(<span class="tok-str">"sent"</span>.into()),
+    email_subject: Some(<span class="tok-str">"Please sign your agreement"</span>.into()),
+    transaction_id: Some(generate_transaction_id()),
+    documents: vec![Document::from_bytes(<span class="tok-str">"1"</span>, <span class="tok-str">"Agreement.pdf"</span>, <span class="tok-str">"pdf"</span>, &amp;pdf_bytes)],
+    recipients: Some(Recipients {
+        signers: vec![Signer {
+            email: signer_email,
+            name: signer_name,
+            recipient_id: <span class="tok-str">"1"</span>.into(),
+            routing_order: Some(<span class="tok-str">"1"</span>.into()),
+            client_user_id: Some(client_user_id.clone()),
+            tabs: Some(Tabs {
+                sign_here_tabs: vec![SignHereTab::anchor(<span class="tok-str">"/sig1/"</span>)],
+                ..Tabs::default()
+            }),
+            ..Signer::default()
+        }],
+        ..Recipients::default()
+    }),
+    ..EnvelopeDefinition::default()
+}).await?;
+
+<span class="tok-cm">// Ephemeral ~300s pre-open URL; Debug is always redacted!</span>
+<span class="tok-kw">let</span> signing_url = docusign.views().create_recipient_view(
+    &amp;summary.envelope_id,
+    &amp;RecipientViewRequest {
+        return_url: <span class="tok-str">"https://app.example.com/signed"</span>.into(),
+        authentication_method: <span class="tok-str">"password"</span>.into(),
+        email: signer_email,
+        user_name: signer_name,
+        client_user_id: Some(client_user_id),
+        ..RecipientViewRequest::default()
+    },
+).await?;
+<span class="tok-cm">// Return signing_url.expose_url() over TLS with CACHE_CONTROL_NO_STORE</span></code></pre></div>
+          </div>
+
+          <div class="tab-panel" data-panel="webhook">
+            <p class="tab-note">Verify Connect 2.0 JSON SIM webhooks in constant time with multi-key rotation, or enable the built-in encrypted outbox route with <code>DOCUSIGN_WEBHOOK_ENABLED=true</code>.</p>
+            <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel_docusign::{
+    ConnectWebhookPayload, build_event_notification, verify_request_signatures,
+};
+
+<span class="tok-cm">// Safe default per-envelope Connect webhook config (JSON SIM, HMAC on, no inline PDFs)</span>
+<span class="tok-kw">let</span> notif = build_event_notification(
+    <span class="tok-str">"https://ext.example.com/webhooks/docusign"</span>,
+    &amp;[<span class="tok-str">"sent"</span>, <span class="tok-str">"delivered"</span>, <span class="tok-str">"completed"</span>, <span class="tok-str">"declined"</span>, <span class="tok-str">"voided"</span>],
+    &amp;[<span class="tok-str">"custom_fields"</span>],
+);
+
+<span class="tok-cm">// Or verify directly in a custom host router:</span>
+<span class="tok-kw">let</span> ok = verify_request_signatures(raw_body, request.headers(), &amp;config.hmac_keys());
+<span class="tok-kw">let</span> payload = ConnectWebhookPayload::parse(raw_body)?;
+<span class="tok-kw">let</span> dedupe_hash = payload.dedupe_key_hash(); <span class="tok-cm">// ignores retryCount!</span></code></pre></div>
+          </div>
+
+          <div class="tab-panel" data-panel="handoff">
+            <p class="tab-note">Signed PDFs are downloaded transiently in memory and passed to your sink. Only a non-empty <code>StoredArtifactRef</code> advances an attempt to <code>stored_confirmed</code>.</p>
+            <div class="code-wrap"><pre><code><span class="tok-kw">use</span> laravel_docusign::{
+    CompletedArtifact, DocumentHandoffSink, StoredArtifactRef,
+    handoff::HandoffFuture,
+};
+
+<span class="tok-kw">struct</span> MyRecordsSink;
+
+<span class="tok-kw">impl</span> DocumentHandoffSink <span class="tok-kw">for</span> MyRecordsSink {
+    <span class="tok-kw">fn</span> store_completed_artifact&lt;<span class="tok-str">'a</span>&gt;(
+        &amp;<span class="tok-str">'a</span> <span class="tok-kw">self</span>,
+        artifact: CompletedArtifact,
+    ) -&gt; HandoffFuture&lt;<span class="tok-str">'a</span>&gt; {
+        Box::pin(<span class="tok-kw">async move</span> {
+            <span class="tok-cm">// Store idempotently using artifact.idempotency_key</span>
+            <span class="tok-kw">let</span> doc_ref = store_in_my_vault(&amp;artifact).await?;
+            Ok(StoredArtifactRef::new(doc_ref))
+        })
+    }
+}</code></pre></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="lifecycle">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Correctness by Construction</span>
+          <h2>Strict separation of signing vs. authoritative storage</h2>
+          <p>Multiple envelope attempts can share one logical <code>request_ref</code> while preventing duplicate in-flight sends and premature completion states.</p>
+        </div>
+
+        <div class="flow-grid">
+          <div class="flow-step">
+            <span class="step-num">Stage 1</span>
+            <h3>Attempt Dispatch</h3>
+            <p>Creates a tracked attempt with opaque correlation refs and UUID <code>transaction_id</code>. Network timeouts enter <code>dispatch_unknown</code> and block new sends until reconciled.</p>
+            <span class="badge badge-warn">dispatch_unknown blocks</span>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">Stage 2</span>
+            <h3>Connect Receipt Outbox</h3>
+            <p>Validates HMAC-SHA256 in constant time, encrypts raw payload with <code>APP_KEY</code>, deduplicates retries, and enqueues <code>ProcessDocuSignWebhookJob</code> with lease recovery.</p>
+            <span class="badge badge-info">invalid HMAC never stored</span>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">Stage 3</span>
+            <h3>Signing Completed</h3>
+            <p>Advances monotonically to <code>signing_completed</code> and queues transient download of <code>combined</code> PDF + <code>certificate</code>. Your app must not mark the document stored yet.</p>
+            <span class="badge badge-accent">awaiting_retrieval</span>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">Stage 4</span>
+            <h3>Storage Confirmed</h3>
+            <p>Pushes bytes transiently to your <code>DocumentHandoffSink</code> with an idempotency key. Only a non-empty <code>StoredArtifactRef</code> unlocks <code>stored_confirmed</code>.</p>
+            <span class="badge badge-ok">stored_confirmed</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Package Surface</span>
+          <h2>Everything included out of the box</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>Included Components</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>REST API v2.1 Clients</strong></td>
+                <td><code>envelopes()</code>, <code>documents()</code>, <code>recipients()</code>, <code>tabs()</code>, <code>views()</code>, <code>templates()</code>, <code>bulk_send()</code>, <code>powerforms()</code>, <code>accounts()</code>, <code>brands()</code>, <code>folders()</code>, <code>custom_fields()</code>, <code>connect()</code>, <code>users()</code>, <code>groups()</code></td>
+              </tr>
+              <tr>
+                <td><strong>OAuth 2.0</strong></td>
+                <td><code>request_jwt_token()</code>, <code>access_token()</code> (cached), <code>authorization_url()</code>, <code>generate_pkce_pair()</code>, <code>exchange_authorization_code()</code>, <code>refresh_access_token()</code>, <code>get_user_info()</code>, <code>resolve_account()</code></td>
+              </tr>
+              <tr>
+                <td><strong>Database Tables</strong></td>
+                <td><code>docusign_envelope_attempts</code>, <code>docusign_envelope_recipients</code>, <code>docusign_event_receipts</code>, <code>docusign_attempt_events</code> (PostgreSQL, SQLite, MySQL/MariaDB portable)</td>
+              </tr>
+              <tr>
+                <td><strong>Queued Jobs</strong></td>
+                <td><code>ProcessDocuSignWebhookJob</code> (<code>docusign_webhooks</code>), <code>ReconcileUnknownAttemptJob</code> (<code>docusign_dispatch</code>), <code>RetrieveCompletedDocumentsJob</code> (<code>docusign_documents</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Console Commands</strong></td>
+                <td><code>docusign:verify [--live]</code>, <code>docusign:status</code>, <code>docusign:webhook:sign</code>, <code>docusign:receipts:sweep</code>, <code>docusign:reconcile [--poll-active]</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="border-bottom: none;">
+      <div class="container">
+        <div class="cta-banner">
+          <h2>Ready to integrate DocuSign in <code>laravel-rust</code>?</h2>
+          <p>Read the complete configuration reference, webhook security guide, API examples, and testing docs.</p>
+          <div class="hero-cta" style="margin-bottom: 0;">
+            <a class="btn btn-primary" href="docs.html">Open Documentation</a>
+            <a class="btn btn-secondary" href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">Star on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>laravel-docusign</strong> &middot; MIT License &middot; Built for <code>laravel-rust</code> 0.7</div>
+      <div class="footer-links">
+        <a href="docs.html">Documentation</a>
+        <a href="docs.html#configuration">Configuration</a>
+        <a href="docs.html#webhooks">Webhooks</a>
+        <a href="docs.html#testing">Testing</a>
+        <a href="https://github.com/mostafaismaileltawel/laravel-rust-docusign" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
