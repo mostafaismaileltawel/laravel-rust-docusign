@@ -51,7 +51,7 @@ Works across **PostgreSQL**, **SQLite**, **MySQL**, and **MariaDB** using portab
 | `default` (`database`) | Migrations, models, outbox store, jobs, DB commands | Driver-agnostic (matches consuming app's driver) |
 | `database-postgres` | PostgreSQL driver | Partial unique index (`WHERE is_active = true`) — **live verified** |
 | `database-sqlite` | SQLite driver | Partial unique index (`WHERE is_active = 1`) — **live verified** |
-| `database-mysql` | MySQL / MariaDB driver | Stored generated column `active_request_ref` + `UNIQUE INDEX` — **compile verified** |
+| `database-mysql` | MySQL / MariaDB driver | Stored generated column `active_request_ref` + `UNIQUE INDEX` — **live verified (MySQL 8.0 CI)** |
 | `--no-default-features` | Pure HTTP SDK + Connect HMAC verification only | N/A |
 
 ## Installation

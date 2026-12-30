@@ -116,7 +116,7 @@ laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust
             <tbody>
               <tr><td><strong>PostgreSQL</strong></td><td><code>database-postgres</code></td><td>Partial unique index (<code>WHERE is_active = true</code>)</td><td>Live integration verified</td></tr>
               <tr><td><strong>SQLite</strong></td><td><code>database-sqlite</code></td><td>Partial unique index (<code>WHERE is_active = 1</code>)</td><td>Live integration verified</td></tr>
-              <tr><td><strong>MySQL / MariaDB</strong></td><td><code>database-mysql</code></td><td>Stored generated column <code>active_request_ref</code> + <code>UNIQUE INDEX</code></td><td>Compile verified</td></tr>
+              <tr><td><strong>MySQL / MariaDB</strong></td><td><code>database-mysql</code></td><td>Stored generated column <code>active_request_ref</code> + <code>UNIQUE INDEX</code></td><td>Live integration verified (MySQL 8.0 CI)</td></tr>
             </tbody>
           </table>
         </div>
