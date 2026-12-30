@@ -42,11 +42,31 @@ Full-featured **DocuSign eSignature REST API v2.1** package for [`laravel-rust`]
   - Built on `laravel::http::client`, so `client::fake()` intercepts every outbound call automatically.
   - Includes `FakeHandoffSink`, `sample_connect_payload`, `signed_webhook_header`, and OAuth/envelope fixtures.
 
+## Multi-Database Driver Support
+
+Works across **PostgreSQL**, **SQLite**, **MySQL**, and **MariaDB** using portable migrations, driver-agnostic `db::query!` SQL, and cross-driver unique-violation detection (`23505`, `1062`, `2067`, `UNIQUE`, `Duplicate entry`).
+
+| Feature Flag | Enables | Single Active Attempt Guard |
+| --- | --- | --- |
+| `default` (`database`) | Migrations, models, outbox store, jobs, DB commands | Driver-agnostic (matches consuming app's driver) |
+| `database-postgres` | PostgreSQL driver | Partial unique index (`WHERE is_active = true`) — **live verified** |
+| `database-sqlite` | SQLite driver | Partial unique index (`WHERE is_active = 1`) — **live verified** |
+| `database-mysql` | MySQL / MariaDB driver | Stored generated column `active_request_ref` + `UNIQUE INDEX` — **compile verified** |
+| `--no-default-features` | Pure HTTP SDK + Connect HMAC verification only | N/A |
+
 ## Installation
 
 ```toml
 [dependencies]
 laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+```
+
+Pick an explicit driver feature (or let your `laravel-rust` app supply it):
+
+```toml
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-postgres"] }
+# or: features = ["database-sqlite"]
+# or: features = ["database-mysql"]
 ```
 
 Or for a local path checkout:
@@ -112,6 +132,12 @@ Application::configure()
 
 ```shell
 cargo test
+cargo test --no-default-features
+cargo test --test db_sqlite_integration --features database-sqlite
+DOCUSIGN_TEST_DATABASE_URL="postgres://user:pass@127.0.0.1:5432/scratch_db" \
+  cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
+DOCUSIGN_LIVE_TEST_DRAFT=true DOCUSIGN_LIVE_TEST_SENT=true \
+  cargo test --test live_sandbox -- --ignored --nocapture
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

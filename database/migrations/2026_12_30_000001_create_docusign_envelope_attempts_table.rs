@@ -44,7 +44,18 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             .statement()
             .await?;
         }
-        Driver::MySql | Driver::MariaDb => {}
+        Driver::MySql | Driver::MariaDb => {
+            // MySQL and MariaDB lack partial indexes; a stored generated column returning
+            // NULL for inactive rows gives identical DB-level single-active-attempt safety.
+            tx.query(
+                "ALTER TABLE docusign_envelope_attempts \
+                 ADD COLUMN active_request_ref VARCHAR(255) \
+                 GENERATED ALWAYS AS (CASE WHEN is_active = 1 THEN request_ref ELSE NULL END) STORED, \
+                 ADD UNIQUE INDEX docusign_one_active_attempt_per_request (active_request_ref)",
+            )
+            .statement()
+            .await?;
+        }
     }
 
     Ok(())

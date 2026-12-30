@@ -29,6 +29,9 @@ path = "src/lib.rs"
 [features]
 default = ["database"]
 database = ["laravel/database"]
+database-postgres = ["database", "laravel/database-postgres"]
+database-sqlite = ["database", "laravel/database-sqlite"]
+database-mysql = ["database", "laravel/database-mysql"]
 redis = ["laravel/redis"]
 
 [dependencies]

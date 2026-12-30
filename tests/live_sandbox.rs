@@ -199,4 +199,134 @@ async fn live_sandbox_smoke_test(app: Application) {
             .expect("moving draft envelope to recyclebin should succeed");
         println!("OK: draft envelope cleaned up to recyclebin");
     }
+
+    // 5. Optional full sent-envelope lifecycle (embedded signer -> zero emails sent -> view URL -> PDF/cert download -> audit -> void)
+    if std::env::var("DOCUSIGN_LIVE_TEST_SENT").as_deref() == Ok("true") {
+        use laravel_docusign::models::envelope::{CustomFields, TextCustomField};
+        use laravel_docusign::models::recipient::RecipientViewRequest;
+        use laravel_docusign::security::generate_correlation_ref;
+
+        let tx_id = generate_transaction_id();
+        let client_user_id = generate_client_user_id();
+        let corr_ref = generate_correlation_ref("ds");
+        let signer_email = "sandbox-embedded@example.invalid";
+        let signer_name = "Synthetic Embedded Signer";
+
+        let definition = EnvelopeDefinition {
+            status: Some("sent".into()),
+            email_subject: Some("laravel-docusign live sent verification".into()),
+            transaction_id: Some(tx_id.clone()),
+            documents: vec![Document::from_bytes("1", "verify.pdf", "pdf", MINIMAL_PDF)],
+            custom_fields: Some(CustomFields {
+                text_custom_fields: vec![TextCustomField {
+                    name: "external_correlation_ref".into(),
+                    value: Some(corr_ref),
+                    show: Some("false".into()),
+                    ..TextCustomField::default()
+                }],
+                ..CustomFields::default()
+            }),
+            recipients: Some(Recipients {
+                signers: vec![Signer {
+                    email: signer_email.into(),
+                    name: signer_name.into(),
+                    recipient_id: "1".into(),
+                    routing_order: Some("1".into()),
+                    client_user_id: Some(client_user_id.clone()),
+                    tabs: Some(Tabs {
+                        sign_here_tabs: vec![SignHereTab::at("1", "1", "100", "100")],
+                        ..Tabs::default()
+                    }),
+                    ..Signer::default()
+                }],
+                ..Recipients::default()
+            }),
+            ..EnvelopeDefinition::default()
+        };
+
+        let created = client
+            .envelopes()
+            .create(&definition)
+            .await
+            .expect("sent envelope creation should succeed");
+        println!(
+            "OK: sent embedded envelope created (status={:?})",
+            created.status
+        );
+
+        let signing_url = client
+            .views()
+            .create_recipient_view(
+                &created.envelope_id,
+                &RecipientViewRequest {
+                    return_url: "https://example.invalid/signed".into(),
+                    authentication_method: "password".into(),
+                    email: signer_email.into(),
+                    user_name: signer_name.into(),
+                    client_user_id: Some(client_user_id),
+                    ..RecipientViewRequest::default()
+                },
+            )
+            .await
+            .expect("embedded recipient view URL should succeed");
+        let redacted = format!("{signing_url:?}");
+        assert!(redacted.contains("REDACTED"));
+        assert!(signing_url.expose_url().starts_with("https://"));
+        println!("OK: embedded signing URL generated & redacted in Debug");
+
+        let reconciled = client
+            .envelopes()
+            .reconcile_by_transaction_id(&tx_id)
+            .await
+            .expect("reconcile sent envelope");
+        assert_eq!(
+            reconciled.as_ref().and_then(|e| e.envelope_id.as_deref()),
+            Some(created.envelope_id.as_str())
+        );
+        println!("OK: reconcile_by_transaction_id matched sent envelope");
+
+        let audit = client
+            .envelopes()
+            .get_audit_events(&created.envelope_id)
+            .await
+            .expect("audit events");
+        println!(
+            "OK: envelopes.get_audit_events returned {} event(s)",
+            audit.audit_events.len()
+        );
+
+        let form_data = client
+            .envelopes()
+            .get_form_data(&created.envelope_id)
+            .await
+            .expect("form data");
+        assert_eq!(form_data.status.as_deref(), Some("sent"));
+        println!("OK: envelopes.get_form_data succeeded");
+
+        let bundle = client
+            .documents()
+            .download_completed_bundle(&created.envelope_id)
+            .await
+            .expect("download combined + certificate PDFs");
+        assert!(bundle.combined_pdf.bytes.starts_with(b"%PDF-"));
+        assert!(bundle.certificate_pdf.bytes.starts_with(b"%PDF-"));
+        println!(
+            "OK: streaming downloads verified (combined={}B, cert={}B)",
+            bundle.combined_pdf.bytes.len(),
+            bundle.certificate_pdf.bytes.len()
+        );
+
+        client
+            .envelopes()
+            .void(&created.envelope_id, "Production verification cleanup")
+            .await
+            .expect("void sent envelope");
+        let after_void = client
+            .envelopes()
+            .get(&created.envelope_id, None)
+            .await
+            .expect("get after void");
+        assert_eq!(after_void.status.as_deref(), Some("voided"));
+        println!("OK: sent envelope voided & verified status=voided");
+    }
 }

@@ -93,14 +93,33 @@
         </ul>
 
         <h3>Cargo Installation</h3>
-        <div class="code-wrap"><pre><code><span class="tok-cm"># Full package (default: database feature enabled)</span>
+        <div class="code-wrap"><pre><code><span class="tok-cm"># Full package (default: database feature enabled; inherits app's driver)</span>
 laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+
+<span class="tok-cm"># Or pick a database driver feature explicitly</span>
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-postgres"] }
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-sqlite"] }
+laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-mysql"] }
 
 <span class="tok-cm"># Pure HTTP SDK + webhook verification only (no migrations/models/jobs)</span>
 laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", default-features = false }
 
 <span class="tok-cm"># Optional Redis feature flag</span>
 laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["redis"] }</code></pre></div>
+
+        <h3>Multi-Database Driver Support</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Driver</th><th>Feature</th><th>Single Active Attempt Guard</th><th>Verification</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>PostgreSQL</strong></td><td><code>database-postgres</code></td><td>Partial unique index (<code>WHERE is_active = true</code>)</td><td>Live integration verified</td></tr>
+              <tr><td><strong>SQLite</strong></td><td><code>database-sqlite</code></td><td>Partial unique index (<code>WHERE is_active = 1</code>)</td><td>Live integration verified</td></tr>
+              <tr><td><strong>MySQL / MariaDB</strong></td><td><code>database-mysql</code></td><td>Stored generated column <code>active_request_ref</code> + <code>UNIQUE INDEX</code></td><td>Compile verified</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <section class="docs-section" id="service-provider">
@@ -318,7 +337,7 @@ docusign.oauth().clear_cache().await;</code></pre></div>
           <li><code>id</code> (the attempt row ID — declines, voids, corrections, and re-signs spawn new attempts)</li>
           <li><code>envelope_id</code> (nullable DocuSign GUID assigned once known)</li>
         </ul>
-        <p>A partial unique index enforces at most one active attempt per <code>request_ref</code> on PostgreSQL and SQLite. Critically, <code>AttemptState::DispatchUnknown</code> keeps <code>is_active = true</code> so no duplicate envelope can race an unresolved network timeout until reconciled via <code>transaction_ids</code>.</p>
+        <p>A database-level unique guard enforces at most one active attempt per <code>request_ref</code> on <strong>all 4 engines</strong>: a partial unique index on PostgreSQL and SQLite, and a stored generated column (<code>active_request_ref</code>) with a unique index on MySQL and MariaDB. Critically, <code>AttemptState::DispatchUnknown</code> keeps <code>is_active = true</code> so no duplicate envelope can race an unresolved network timeout until reconciled via <code>transaction_ids</code>.</p>
       </section>
 
       <section class="docs-section" id="handoff">
@@ -406,11 +425,15 @@ laravel docusign:reconcile --poll-active</code></pre></div>
         <h3>Running the Package Test Suite</h3>
         <div class="code-wrap"><pre><code>cargo test
 cargo test --no-default-features
+cargo test --test db_sqlite_integration --features database-sqlite
+DOCUSIGN_TEST_DATABASE_URL="postgres://user:pass@127.0.0.1:5432/scratch_db" \
+  cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 
-<span class="tok-cm"># Optional live DocuSign demo sandbox test (uses .env + local PEM file)</span>
-DOCUSIGN_LIVE_TEST_DRAFT=true cargo test --test live_sandbox -- --ignored --nocapture</code></pre></div>
+<span class="tok-cm"># Optional live DocuSign demo sandbox test (uses .env + local PEM file; zero emails sent)</span>
+DOCUSIGN_LIVE_TEST_DRAFT=true DOCUSIGN_LIVE_TEST_SENT=true \
+  cargo test --test live_sandbox -- --ignored --nocapture</code></pre></div>
       </section>
 
       <section class="docs-section" id="troubleshooting">

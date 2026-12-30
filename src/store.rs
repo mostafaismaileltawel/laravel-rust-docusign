@@ -335,7 +335,7 @@ pub async fn create_attempt(
     })
     .await
     .map_err(|err| {
-        if err.to_string().to_ascii_lowercase().contains("unique") {
+        if is_unique_violation(&err) {
             DocuSignError::Conflict {
                 reason: "concurrent active attempt already exists for request_ref".into(),
             }
@@ -809,7 +809,7 @@ pub async fn commit_receipt(
     let receipt = match created {
         Ok(row) => row,
         Err(err) => {
-            if err.to_string().to_ascii_lowercase().contains("unique")
+            if is_unique_violation(&err)
                 && let Some(existing) = DocuSignEventReceipt::query()
                     .filter(DocuSignEventReceipt::dedupe_key_hash.eq(&dedupe_key_hash))
                     .first()
@@ -983,6 +983,7 @@ pub async fn sweep_stale_receipts(
     if resolve_unresolved {
         let unresolved = DocuSignEventReceipt::query()
             .filter(DocuSignEventReceipt::state.eq(ReceiptState::Unresolved.as_str()))
+            .filter(DocuSignEventReceipt::safe_error_code.is_null())
             .get()
             .await
             .map_err(map_db_err)?;
@@ -1175,6 +1176,16 @@ fn parse_attempt_state(raw: &str) -> Result<AttemptState> {
 
 fn parse_iso_timestamp(raw: &str) -> Option<Timestamp> {
     raw.trim().parse::<Timestamp>().ok()
+}
+
+fn is_unique_violation(err: &laravel::Error) -> bool {
+    let msg = err.to_string().to_ascii_lowercase();
+    msg.contains("unique")
+        || msg.contains("duplicate key")
+        || msg.contains("duplicate entry")
+        || msg.contains("23505")
+        || msg.contains("1062")
+        || msg.contains("2067")
 }
 
 fn map_db_err(err: laravel::Error) -> DocuSignError {
