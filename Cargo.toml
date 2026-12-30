@@ -1,0 +1,57 @@
+[package]
+name = "laravel-docusign"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Full-featured DocuSign eSignature REST API v2.1 package for laravel-rust (0.7): OAuth JWT & Auth Code, Envelopes, Templates, Embedded Views, Documents, Bulk Send, PowerForms, Connect HMAC webhooks, durable multi-attempt lifecycle & receipt outbox, queue jobs, console commands, and testing fakes."
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/mostafaismaileltawel/laravel-rust-docusign"
+keywords = ["laravel", "laravel-rust", "docusign", "esignature", "webhooks"]
+categories = ["api-bindings", "web-programming"]
+include = [
+    "/src/**",
+    "/database/**",
+    "/tests/**",
+    "/build.rs",
+    "/Cargo.toml",
+    "/README.md",
+    "/LICENSE",
+]
+
+[lib]
+name = "laravel_docusign"
+path = "src/lib.rs"
+
+[features]
+default = ["database"]
+database = ["laravel/database"]
+redis = ["laravel/redis"]
+
+[dependencies]
+base64 = "0.23"
+hex = "0.4"
+hmac = "0.13"
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+laravel = { package = "laravel-rust", version = ">=0.7, <0.8", default-features = false }
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+subtle = "2.6"
+thiserror = "2"
+tokio = { version = "1", default-features = false, features = ["fs", "io-util", "time"] }
+tracing = "0.1"
+url = "2"
+urlencoding = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+laravel = { package = "laravel-rust", version = ">=0.7, <0.8", default-features = false, features = ["database-postgres"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", features = ["fmt", "registry"] }
+
+[lints.rust]
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+unsafe_code = "forbid"
