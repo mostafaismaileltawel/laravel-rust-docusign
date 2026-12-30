@@ -511,6 +511,27 @@ impl DocuSignClient {
         Ok(())
     }
 
+    /// Send a **non-retried** `DELETE` request with a JSON body and extra headers, ignoring the 2xx response body.
+    pub(crate) async fn delete_with_json_and_headers<B: Serialize>(
+        &self,
+        relative_path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+        operation: &'static str,
+    ) -> Result<()> {
+        let _ = self
+            .send_mutating_json(
+                Method::DELETE,
+                relative_path,
+                None::<&()>,
+                Some(body),
+                headers,
+                operation,
+            )
+            .await?;
+        Ok(())
+    }
+
     async fn get_raw<Q: Serialize>(
         &self,
         relative_path: &str,

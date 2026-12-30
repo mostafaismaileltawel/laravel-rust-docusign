@@ -243,6 +243,12 @@ impl DocuSignConfig {
             DocuSignError::Misconfigured("DOCUSIGN_OAUTH_HOST has no host".into())
         })?;
 
+        if parsed.scheme() != "https" && !is_loopback_host(host) {
+            return Err(DocuSignError::Misconfigured(
+                "DOCUSIGN_OAUTH_HOST must use HTTPS for non-loopback hosts".into(),
+            ));
+        }
+
         let mut origin = format!("{}://{host}", parsed.scheme());
         if let Some(port) = parsed.port() {
             origin.push(':');
@@ -300,6 +306,12 @@ impl DocuSignConfig {
     /// When both `enabled` and `webhook_enabled` are `false`, boot succeeds cleanly so
     /// applications can install the package before provisioning vendor credentials.
     pub fn validate_for_boot(&self) -> Result<()> {
+        if !self.webhook_path.starts_with('/') {
+            return Err(DocuSignError::Misconfigured(
+                "DOCUSIGN_WEBHOOK_PATH must start with `/`".into(),
+            ));
+        }
+
         if !matches!(self.webhook_group.as_str(), "api" | "web") {
             return Err(DocuSignError::Misconfigured(
                 "DOCUSIGN_WEBHOOK_GROUP must be `api` or `web`".into(),
@@ -324,6 +336,18 @@ impl DocuSignConfig {
             ));
         }
 
+        if self.receipt_lease_seconds == 0 {
+            return Err(DocuSignError::Misconfigured(
+                "DOCUSIGN_RECEIPT_LEASE_SECONDS must be greater than zero".into(),
+            ));
+        }
+
+        if self.receipt_max_attempts <= 0 {
+            return Err(DocuSignError::Misconfigured(
+                "DOCUSIGN_RECEIPT_MAX_ATTEMPTS must be greater than zero".into(),
+            ));
+        }
+
         if self.webhook_enabled && self.hmac_keys().is_empty() {
             return Err(DocuSignError::Misconfigured(
                 "DOCUSIGN_CONNECT_HMAC_KEYS must configure at least one secret when DOCUSIGN_WEBHOOK_ENABLED=true".into(),
@@ -332,6 +356,16 @@ impl DocuSignConfig {
 
         if self.enabled {
             let _ = self.oauth_origin()?;
+
+            if let Some(base_path) = self.normalized_base_path() {
+                validate_https_or_loopback(&base_path, "DOCUSIGN_BASE_PATH")?;
+            }
+
+            if self.auth_scopes.trim().is_empty() {
+                return Err(DocuSignError::Misconfigured(
+                    "DOCUSIGN_AUTH_SCOPES cannot be empty when DOCUSIGN_API_ENABLED=true".into(),
+                ));
+            }
 
             if self.non_empty(self.integration_key.as_deref()).is_none() {
                 return Err(DocuSignError::Misconfigured(
@@ -376,4 +410,22 @@ impl DocuSignConfig {
     fn non_empty<'a>(&self, value: Option<&'a str>) -> Option<&'a str> {
         value.map(str::trim).filter(|s| !s.is_empty())
     }
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]")
+}
+
+fn validate_https_or_loopback(raw: &str, var_name: &str) -> Result<()> {
+    let parsed = Url::parse(raw)
+        .map_err(|_| DocuSignError::Misconfigured(format!("{var_name} is not a valid URL")))?;
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| DocuSignError::Misconfigured(format!("{var_name} has no host")))?;
+    if parsed.scheme() != "https" && !is_loopback_host(host) {
+        return Err(DocuSignError::Misconfigured(format!(
+            "{var_name} must use HTTPS for non-loopback hosts"
+        )));
+    }
+    Ok(())
 }

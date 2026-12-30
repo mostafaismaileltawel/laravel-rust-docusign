@@ -325,7 +325,14 @@ impl OAuthClient {
     /// Evict the cached JWT access token (and cached UserInfo entry).
     pub async fn clear_cache(&self) {
         let _ = cache::forget(&self.config.token_cache_key).await;
-        let _ = cache::forget(DEFAULT_USERINFO_CACHE_KEY).await;
+        let _ = cache::forget(&self.userinfo_cache_key()).await;
+    }
+
+    fn userinfo_cache_key(&self) -> String {
+        format!(
+            "{DEFAULT_USERINFO_CACHE_KEY}:{}",
+            self.config.token_cache_key
+        )
     }
 
     /// Exchange an Authorization Code for access and refresh tokens.
@@ -431,7 +438,8 @@ impl OAuthClient {
             });
         }
 
-        if let Some(cached) = cache::get::<ResolvedAccount>(DEFAULT_USERINFO_CACHE_KEY)
+        let userinfo_key = self.userinfo_cache_key();
+        if let Some(cached) = cache::get::<ResolvedAccount>(&userinfo_key)
             .await
             .ok()
             .flatten()
@@ -450,12 +458,7 @@ impl OAuthClient {
                 .unwrap_or_else(|| format!("{}/restapi", target.base_uri.trim_end_matches('/'))),
         };
 
-        let _ = cache::put(
-            DEFAULT_USERINFO_CACHE_KEY,
-            resolved.clone(),
-            3600_i32.seconds(),
-        )
-        .await;
+        let _ = cache::put(&userinfo_key, resolved.clone(), 3600_i32.seconds()).await;
 
         Ok(resolved)
     }

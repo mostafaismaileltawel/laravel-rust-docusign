@@ -4,6 +4,9 @@ Full-featured **DocuSign eSignature REST API v2.1** package for [`laravel-rust`]
 
 - **Landing Page:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/
 - **Documentation:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/docs.html
+- **Production Go-Live Checklist:** [docs/production-checklist.md](docs/production-checklist.md)
+- **Security Policy:** [SECURITY.md](SECURITY.md)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Features
 

@@ -18,14 +18,15 @@ use laravel_docusign::models::bulk_send::{
 };
 use laravel_docusign::models::document::{Document, DocumentFieldsInformation};
 use laravel_docusign::models::envelope::{
-    CustomFields, EnvelopeDefinition, LockRequest, NameValue, TemplateRole, TextCustomField,
+    CustomFields, EnvelopeDefinition, EnvelopeUpdateRequest, LockRequest, NameValue, TemplateRole,
+    TextCustomField,
 };
 use laravel_docusign::models::powerform::{ListPowerFormsParams, PowerForm};
 use laravel_docusign::models::recipient::{
     ConsoleViewRequest, CorrectViewRequest, EditViewRequest, RecipientPreviewRequest,
     RecipientViewRequest, Recipients, SenderViewRequest, Signer,
 };
-use laravel_docusign::models::tabs::{SignHereTab, Tabs};
+use laravel_docusign::models::tabs::{SignHereTab, TabPosition, Tabs, TextTab};
 use laravel_docusign::models::template::{
     CompositeTemplate, EnvelopeTemplate, InlineTemplate, ListTemplatesParams, ServerTemplate,
 };
@@ -256,6 +257,33 @@ async fn live_sandbox_full_api_verification(app: Application) {
         );
         let _ = check_or_skip!(
             results,
+            "documents.update_fields",
+            client.documents().update_fields(
+                draft_id,
+                "1",
+                &DocumentFieldsInformation {
+                    document_fields: vec![NameValue {
+                        name: Some("ref".into()),
+                        value: Some("synthetic-updated".into()),
+                    }],
+                },
+            )
+        );
+        let _ = check_or_skip!(
+            results,
+            "envelopes.update(draft)",
+            client.envelopes().update(
+                draft_id,
+                &EnvelopeUpdateRequest {
+                    email_subject: Some("laravel-docusign full API verify (draft updated)".into()),
+                    ..EnvelopeUpdateRequest::default()
+                },
+                false,
+                false,
+            )
+        );
+        let _ = check_or_skip!(
+            results,
             "documents.get_page_image",
             client
                 .documents()
@@ -272,7 +300,77 @@ async fn live_sandbox_full_api_verification(app: Application) {
             client.recipients().list(draft_id, true)
         );
         let _ = check_or_skip!(results, "tabs.list", client.tabs().list(draft_id, "1"));
-        let _ = check_or_skip!(
+        if let Some(created_tabs) = check_or_skip!(
+            results,
+            "tabs.create",
+            client.tabs().create(
+                draft_id,
+                "1",
+                &Tabs {
+                    text_tabs: vec![TextTab {
+                        position: TabPosition {
+                            document_id: Some("1".into()),
+                            page_number: Some("1".into()),
+                            tab_label: Some("verify_note".into()),
+                            x_position: Some("200".into()),
+                            y_position: Some("200".into()),
+                            ..TabPosition::default()
+                        },
+                        value: Some("initial".into()),
+                        ..TextTab::default()
+                    }],
+                    ..Tabs::default()
+                },
+            )
+        ) && let Some(tab_id) = created_tabs
+            .text_tabs
+            .first()
+            .and_then(|t| t.position.tab_id.as_deref())
+        {
+            let _ = check_or_skip!(
+                results,
+                "tabs.update",
+                client.tabs().update(
+                    draft_id,
+                    "1",
+                    &Tabs {
+                        text_tabs: vec![TextTab {
+                            position: TabPosition {
+                                tab_id: Some(tab_id.to_owned()),
+                                document_id: Some("1".into()),
+                                page_number: Some("1".into()),
+                                tab_label: Some("verify_note".into()),
+                                x_position: Some("200".into()),
+                                y_position: Some("200".into()),
+                                ..TabPosition::default()
+                            },
+                            value: Some("updated".into()),
+                            ..TextTab::default()
+                        }],
+                        ..Tabs::default()
+                    },
+                )
+            );
+            let _ = check_or_skip!(
+                results,
+                "tabs.delete",
+                client.tabs().delete(
+                    draft_id,
+                    "1",
+                    &Tabs {
+                        text_tabs: vec![TextTab {
+                            position: TabPosition {
+                                tab_id: Some(tab_id.to_owned()),
+                                ..TabPosition::default()
+                            },
+                            ..TextTab::default()
+                        }],
+                        ..Tabs::default()
+                    },
+                )
+            );
+        }
+        let created_cf = check_or_skip!(
             results,
             "custom_fields.create_envelope",
             client.custom_fields().create_envelope(
@@ -293,6 +391,43 @@ async fn live_sandbox_full_api_verification(app: Application) {
             "custom_fields.list_envelope",
             client.custom_fields().list_envelope(draft_id)
         );
+        if let Some(cf) = created_cf.as_ref()
+            && let Some(field) = cf.text_custom_fields.first()
+            && let Some(field_id) = field.field_id.as_deref()
+        {
+            let _ = check_or_skip!(
+                results,
+                "custom_fields.update_envelope",
+                client.custom_fields().update_envelope(
+                    draft_id,
+                    &CustomFields {
+                        text_custom_fields: vec![TextCustomField {
+                            field_id: Some(field_id.to_owned()),
+                            name: field.name.clone(),
+                            value: Some(generate_correlation_ref("ds")),
+                            show: Some("false".into()),
+                            ..TextCustomField::default()
+                        }],
+                        ..CustomFields::default()
+                    },
+                )
+            );
+            let _ = check_or_skip!(
+                results,
+                "custom_fields.delete_envelope",
+                client.custom_fields().delete_envelope(
+                    draft_id,
+                    &CustomFields {
+                        text_custom_fields: vec![TextCustomField {
+                            field_id: Some(field_id.to_owned()),
+                            name: field.name.clone(),
+                            ..TextCustomField::default()
+                        }],
+                        ..CustomFields::default()
+                    },
+                )
+            );
+        }
         let created_lock = check_or_skip!(
             results,
             "envelopes.create_lock",
@@ -524,6 +659,58 @@ async fn live_sandbox_full_api_verification(app: Application) {
             "templates.list_recipients",
             client.templates().list_recipients(tpl_id, true)
         );
+        let _ = check_or_skip!(
+            results,
+            "templates.update",
+            client.templates().update(
+                tpl_id,
+                &EnvelopeTemplate {
+                    description: Some("Temporary verification template (updated)".into()),
+                    ..EnvelopeTemplate::default()
+                },
+            )
+        );
+        let tpl_lock = check_or_skip!(
+            results,
+            "templates.create_lock",
+            client.templates().create_lock(
+                tpl_id,
+                &LockRequest {
+                    lock_duration_in_seconds: Some("60".into()),
+                    lock_type: Some("edit".into()),
+                    locked_by_app: Some("laravel-docusign-verify".into()),
+                    ..LockRequest::default()
+                },
+            )
+        );
+        let _ = check_or_skip!(
+            results,
+            "templates.get_lock",
+            client.templates().get_lock(tpl_id)
+        );
+        if let Some(lock_info) = tpl_lock.as_ref()
+            && let Some(token) = lock_info.lock_token.as_deref()
+        {
+            let _ = check_or_skip!(
+                results,
+                "templates.update_lock",
+                client.templates().update_lock(
+                    tpl_id,
+                    token,
+                    &LockRequest {
+                        lock_duration_in_seconds: Some("120".into()),
+                        lock_type: Some("edit".into()),
+                        locked_by_app: Some("laravel-docusign-verify".into()),
+                        ..LockRequest::default()
+                    },
+                )
+            );
+            let _ = check_or_skip!(
+                results,
+                "templates.delete_lock",
+                client.templates().delete_lock(tpl_id, token, Some("120"))
+            );
+        }
         if let Some(view) = check_or_skip!(
             results,
             "views.create_template_edit_view",

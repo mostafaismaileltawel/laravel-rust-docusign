@@ -529,6 +529,10 @@ async fn live_discovered_docusign_v21_contracts(app: Application) {
             json!({ "lockToken": "tok-lock-1", "lockDurationInSeconds": "120" }),
         )
         .with(
+            "demo.docusign.net/restapi/v2.1/accounts/*/templates/tpl-fix/lock",
+            json!({ "lockToken": "tok-tpl-1", "lockDurationInSeconds": "120" }),
+        )
+        .with(
             "demo.docusign.net/restapi/v2.1/accounts/*/folders/recyclebin",
             json!({ "envelopeIds": ["tpl-del-1"] }),
         )
@@ -597,6 +601,12 @@ async fn live_discovered_docusign_v21_contracts(app: Application) {
         .await
         .expect("delete_lock with X-DocuSign-Edit");
 
+    docusign
+        .templates()
+        .delete_lock("tpl-fix", "tok-tpl-1", Some("120"))
+        .await
+        .expect("template delete_lock with X-DocuSign-Edit and JSON body");
+
     let pf = docusign
         .powerforms()
         .list(&ListPowerFormsParams::default())
@@ -619,6 +629,74 @@ async fn live_discovered_docusign_v21_contracts(app: Application) {
             })
     });
     http.assert_sent(|req| {
+        req.method().as_str() == "DELETE"
+            && req.url().ends_with("/templates/tpl-fix/lock")
+            && req
+                .headers()
+                .get("x-docusign-edit")
+                .is_some_and(|v| v.to_str().is_ok_and(|s| s.contains("tok-tpl-1")))
+            && std::str::from_utf8(req.body()).is_ok_and(|s| s.contains("lockType"))
+    });
+    http.assert_sent(|req| {
         req.method().as_str() == "PUT" && req.url().ends_with("/folders/recyclebin")
     });
+}
+
+#[laravel::test]
+async fn boot_validation_enforces_https_and_sane_limits() {
+    let base = DocuSignConfig {
+        enabled: true,
+        integration_key: Some("11111111-aaaa-bbbb-cccc-000000000001".into()),
+        oauth_host: "https://account-d.docusign.com".into(),
+        base_path: Some("https://demo.docusign.net/restapi".into()),
+        auth_scopes: "signature impersonation".into(),
+        webhook_path: "/webhooks/docusign".into(),
+        webhook_group: "api".into(),
+        webhook_unknown_envelope_status: 200,
+        webhook_max_body_bytes: 1024,
+        max_document_bytes: 1024,
+        receipt_lease_seconds: 60,
+        receipt_max_attempts: 3,
+        ..DocuSignConfig::default()
+    };
+    base.validate_for_boot().expect("valid HTTPS config");
+
+    let http_oauth = DocuSignConfig {
+        oauth_host: "http://account.docusign.com".into(),
+        ..base.clone()
+    };
+    assert!(http_oauth.validate_for_boot().is_err());
+
+    let http_base = DocuSignConfig {
+        base_path: Some("http://demo.docusign.net/restapi".into()),
+        ..base.clone()
+    };
+    assert!(http_base.validate_for_boot().is_err());
+
+    let loopback_ok = DocuSignConfig {
+        oauth_host: "http://127.0.0.1:8080".into(),
+        base_path: Some("http://localhost:8081/restapi".into()),
+        ..base.clone()
+    };
+    loopback_ok
+        .validate_for_boot()
+        .expect("loopback HTTP allowed for tests");
+
+    let bad_path = DocuSignConfig {
+        webhook_path: "webhooks/docusign".into(),
+        ..base.clone()
+    };
+    assert!(bad_path.validate_for_boot().is_err());
+
+    let zero_lease = DocuSignConfig {
+        receipt_lease_seconds: 0,
+        ..base.clone()
+    };
+    assert!(zero_lease.validate_for_boot().is_err());
+
+    let zero_attempts = DocuSignConfig {
+        receipt_max_attempts: 0,
+        ..base
+    };
+    assert!(zero_attempts.validate_for_boot().is_err());
 }

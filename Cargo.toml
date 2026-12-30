@@ -19,6 +19,8 @@ include = [
     "/build.rs",
     "/Cargo.toml",
     "/README.md",
+    "/CHANGELOG.md",
+    "/SECURITY.md",
     "/LICENSE",
 ]
 

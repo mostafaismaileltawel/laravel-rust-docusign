@@ -35,10 +35,57 @@ pub async fn verify(
         return Ok(1);
     }
 
+    if !config.log_safe_mode {
+        console.warn(
+            "DOCUSIGN_LOG_SAFE_MODE=false; upstream error messages may include echoed recipient data.",
+        );
+    }
+
+    if config.oauth_host.contains("account-d.docusign.com") {
+        console.info("Environment hint: targeting DocuSign DEMO sandbox.");
+    } else if config.oauth_host.contains("account.docusign.com") {
+        console.info("Environment hint: targeting DocuSign PRODUCTION.");
+    }
+
+    let hmac_keys = config.hmac_keys();
+    if config.webhook_enabled && hmac_keys.iter().any(|k| k.len() < 32) {
+        console.warn(
+            "At least one DOCUSIGN_CONNECT_HMAC_KEYS secret is shorter than 32 bytes; use high-entropy DocuSign Connect keys.",
+        );
+    }
+
+    #[cfg(feature = "database")]
+    if config.webhook_enabled {
+        match laravel::crypt::encrypt_string("docusign-verify-probe")
+            .and_then(|cipher| laravel::crypt::decrypt_string(&cipher))
+        {
+            Ok(plain) if plain == "docusign-verify-probe" => {
+                console.success("APP_KEY encryption round-trip verified for receipt outbox.");
+            }
+            Ok(_) => {
+                console.error("APP_KEY encryption round-trip returned unexpected plaintext.");
+                return Ok(1);
+            }
+            Err(_) => {
+                console.error(
+                    "APP_KEY encryption round-trip failed; configure a valid APP_KEY before enabling webhooks.",
+                );
+                return Ok(1);
+            }
+        }
+    }
+
     if config.enabled {
         match config.resolve_private_key_pem().await {
             Ok(bytes) => {
-                console.success(format!("RSA private key loaded ({} bytes).", bytes.len()));
+                if jsonwebtoken::EncodingKey::from_rsa_pem(&bytes).is_err() {
+                    console.error("RSA private key file loaded, but PEM parsing failed.");
+                    return Ok(1);
+                }
+                console.success(format!(
+                    "RSA private key loaded and parsed ({} bytes).",
+                    bytes.len()
+                ));
             }
             Err(err) => {
                 console.error(err.to_string());
@@ -214,6 +261,30 @@ pub async fn reconcile(
                         None,
                     )
                     .await?;
+                    if let Some(vendor_state) = crate::api::EnvelopesApi::map_status(&envelope) {
+                        let outcome = crate::store::transition_attempt_monotonic(
+                            attempt.id,
+                            vendor_state,
+                            None,
+                            crate::models::lifecycle::TransitionSource::ReconcileTx,
+                            envelope.status.as_deref(),
+                            None,
+                        )
+                        .await?;
+                        if let crate::store::TransitionOutcome::Advanced {
+                            to: crate::models::lifecycle::AttemptState::SigningCompleted,
+                            ..
+                        } = outcome
+                            && config.auto_handoff_documents
+                        {
+                            let _ = crate::jobs::RetrieveCompletedDocumentsJob {
+                                attempt_id: attempt.id,
+                            }
+                            .dispatch()
+                            .on_queue(config.documents_queue.clone())
+                            .await;
+                        }
+                    }
                     reconciled += 1;
                 }
             }
