@@ -115,3 +115,11 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+## Author
+
+**Mostafa Eltawel** — [@mostafaismaileltawel](https://github.com/mostafaismaileltawel) · [mostafaeltawel123@gmail.com](mailto:mostafaeltawel123@gmail.com)
+
+## License
+
+MIT

@@ -3,6 +3,7 @@ name = "laravel-docusign"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
+authors = ["Mostafa Eltawel <mostafaeltawel123@gmail.com>"]
 description = "Full-featured DocuSign eSignature REST API v2.1 package for laravel-rust (0.7): OAuth JWT & Auth Code, Envelopes, Templates, Embedded Views, Documents, Bulk Send, PowerForms, Connect HMAC webhooks, durable multi-attempt lifecycle & receipt outbox, queue jobs, console commands, and testing fakes."
 readme = "README.md"
 license = "MIT"
