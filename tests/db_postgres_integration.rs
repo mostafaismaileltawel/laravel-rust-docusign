@@ -5,10 +5,10 @@
 //!
 //! ```shell
 //! DOCUSIGN_TEST_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:5432/laravel_docusign_test" \
-//!   cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
+//!   cargo test --test db_postgres_integration --features database-postgres -- --ignored --nocapture --test-threads=1
 //! ```
 
-#![cfg(feature = "database")]
+#![cfg(feature = "database-postgres")]
 
 mod common;
 

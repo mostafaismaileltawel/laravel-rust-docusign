@@ -21,11 +21,12 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --features database-postgres -- -D warnings
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features database-postgres
       - run: cargo check --features database-postgres,redis
+      - run: cargo test --features database-postgres
       - run: cargo test
-      - run: cargo test --no-default-features
+      - run: cargo package --allow-dirty
 
   sqlite:
     runs-on: ubuntu-latest
@@ -54,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
+      - run: cargo test --test db_postgres_integration --features database-postgres -- --ignored --nocapture --test-threads=1
         env:
           DOCUSIGN_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/laravel_docusign_test
 

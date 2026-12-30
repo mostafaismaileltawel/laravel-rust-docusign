@@ -28,8 +28,11 @@ include = [
 name = "laravel_docusign"
 path = "src/lib.rs"
 
+[package.metadata.docs.rs]
+features = ["database-postgres"]
+
 [features]
-default = ["database"]
+default = []
 database = ["laravel/database"]
 database-postgres = ["database", "laravel/database-postgres"]
 database-sqlite = ["database", "laravel/database-sqlite"]

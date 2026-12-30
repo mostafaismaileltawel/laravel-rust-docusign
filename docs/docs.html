@@ -93,7 +93,7 @@
         </ul>
 
         <h3>Cargo Installation</h3>
-        <div class="code-wrap"><pre><code><span class="tok-cm"># Full package (default: database feature enabled; inherits app's driver)</span>
+        <div class="code-wrap"><pre><code><span class="tok-cm"># Pure HTTP SDK + Connect HMAC verification (default = [])</span>
 laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
 
 <span class="tok-cm"># Or pick a database driver feature explicitly</span>
@@ -350,7 +350,7 @@ docusign.oauth().clear_cache().await;</code></pre></div>
 
       <section class="docs-section" id="migrations">
         <h2>Database Schema</h2>
-        <p>Enabled by the default <code>database</code> feature and registered automatically via <code>DocuSignServiceProvider</code>:</p>
+        <p>Enabled by the <code>database</code> feature (via <code>database-postgres</code>, <code>database-sqlite</code>, or <code>database-mysql</code>) and registered automatically via <code>DocuSignServiceProvider</code>:</p>
         <div class="table-wrap">
           <table>
             <thead>
@@ -424,7 +424,7 @@ laravel docusign:reconcile --poll-active</code></pre></div>
     .with(<span class="tok-str">"account-d.docusign.com/oauth/token"</span>, fake_oauth_token_response(<span class="tok-str">"tok"</span>, <span class="tok-num">3600</span>));</code></pre></div>
         <h3>Running the Package Test Suite</h3>
         <div class="code-wrap"><pre><code>cargo test
-cargo test --no-default-features
+cargo test --features database-postgres
 cargo test --test db_sqlite_integration --features database-sqlite
 DOCUSIGN_TEST_DATABASE_URL="postgres://user:pass@127.0.0.1:5432/scratch_db" \
   cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1

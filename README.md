@@ -51,11 +51,12 @@ Works across **PostgreSQL**, **SQLite**, **MySQL**, and **MariaDB** using portab
 
 | Feature Flag | Enables | Single Active Attempt Guard |
 | --- | --- | --- |
-| `default` (`database`) | Migrations, models, outbox store, jobs, DB commands | Driver-agnostic (matches consuming app's driver) |
-| `database-postgres` | PostgreSQL driver | Partial unique index (`WHERE is_active = true`) — **live verified** |
-| `database-sqlite` | SQLite driver | Partial unique index (`WHERE is_active = 1`) — **live verified** |
-| `database-mysql` | MySQL / MariaDB driver | Stored generated column `active_request_ref` + `UNIQUE INDEX` — **live verified (MySQL 8.0 & MariaDB 11 CI)** |
-| `--no-default-features` | Pure HTTP SDK + Connect HMAC verification only | N/A |
+| `default` (empty) | Pure HTTP SDK + Connect HMAC verification (no DB required) | N/A |
+| `database` | Migrations, models, outbox store, jobs, DB commands | Driver-agnostic (matches consuming app's driver) |
+| `database-postgres` | PostgreSQL driver + `database` | Partial unique index (`WHERE is_active = true`) — **live verified** |
+| `database-sqlite` | SQLite driver + `database` | Partial unique index (`WHERE is_active = 1`) — **live verified** |
+| `database-mysql` | MySQL / MariaDB driver + `database` | Stored generated column `active_request_ref` + `UNIQUE INDEX` — **live verified (MySQL 8.0 & MariaDB 11 CI)** |
+| `redis` | Redis feature passthrough (`laravel/redis`) | N/A |
 
 ## Installation
 
@@ -79,11 +80,11 @@ Or for a local path checkout:
 laravel-docusign = { path = "../laravel-docusign" }
 ```
 
-Disable default features if you only need the HTTP SDK without database tables/jobs:
+Default features include only the HTTP SDK + Connect HMAC verification (no database tables/jobs):
 
 ```toml
 [dependencies]
-laravel-docusign = { path = "../laravel-docusign", default-features = false }
+laravel-docusign = { path = "../laravel-docusign" }
 ```
 
 Register `DocuSignServiceProvider` in `src/app.rs`:
@@ -135,7 +136,7 @@ Application::configure()
 
 ```shell
 cargo test
-cargo test --no-default-features
+cargo test --features database-postgres
 cargo test --test db_sqlite_integration --features database-sqlite
 DOCUSIGN_TEST_DATABASE_URL="postgres://user:pass@127.0.0.1:5432/scratch_db" \
   cargo test --test db_postgres_integration -- --ignored --nocapture --test-threads=1
