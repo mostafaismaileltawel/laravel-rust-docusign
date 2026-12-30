@@ -18,8 +18,13 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.timestamp("declined_at").nullable();
             table.timestamps();
 
-            table.unique(["envelope_attempt_id", "recipient_id"]);
-            table.index(["envelope_attempt_id", "routing_order"]);
+            // Explicit names stay under MySQL/MariaDB's 64-character identifier limit.
+            table
+                .unique(["envelope_attempt_id", "recipient_id"])
+                .name("ds_recipients_attempt_recipient_unique");
+            table
+                .index(["envelope_attempt_id", "routing_order"])
+                .name("ds_recipients_attempt_routing_index");
         })
         .await
 }
