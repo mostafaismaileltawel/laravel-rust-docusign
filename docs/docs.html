@@ -88,24 +88,21 @@
 
         <h3>Requirements</h3>
         <ul>
-          <li><code>laravel-rust</code> <code>&gt;=0.7, &lt;0.8</code> (with a database driver feature such as <code>database-postgres</code>, <code>database-sqlite</code>, or <code>database-mysql</code> when default features are enabled)</li>
+          <li><code>laravel-rust</code> <code>&gt;=0.7, &lt;0.8</code> (with a database driver feature such as <code>database-postgres</code>, <code>database-sqlite</code>, or <code>database-mysql</code> when enabling <code>database</code>)</li>
           <li>Rust <code>1.99+</code>, edition <code>2024</code></li>
         </ul>
 
         <h3>Cargo Installation</h3>
         <div class="code-wrap"><pre><code><span class="tok-cm"># Pure HTTP SDK + Connect HMAC verification (default = [])</span>
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+laravel-docusign = "0.1"
 
-<span class="tok-cm"># Or pick a database driver feature explicitly</span>
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-postgres"] }
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-sqlite"] }
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-mysql"] }
-
-<span class="tok-cm"># Pure HTTP SDK + webhook verification only (no migrations/models/jobs)</span>
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", default-features = false }
+<span class="tok-cm"># Full package with explicit database driver feature</span>
+laravel-docusign = { version = "0.1", features = ["database-postgres"] }
+laravel-docusign = { version = "0.1", features = ["database-sqlite"] }
+laravel-docusign = { version = "0.1", features = ["database-mysql"] }
 
 <span class="tok-cm"># Optional Redis feature flag</span>
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["redis"] }</code></pre></div>
+laravel-docusign = { version = "0.1", features = ["database-postgres", "redis"] }</code></pre></div>
 
         <h3>Multi-Database Driver Support</h3>
         <div class="table-wrap">

@@ -2,6 +2,8 @@
 
 Full-featured **DocuSign eSignature REST API v2.1** package for [`laravel-rust`](https://github.com/laravel/rust-framework) (`0.7`).
 
+- **Crates.io:** https://crates.io/crates/laravel-docusign
+- **Docs.rs:** https://docs.rs/laravel-docusign
 - **Landing Page:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/
 - **Documentation:** https://mostafaismaileltawel.github.io/laravel-rust-docusign/docs.html
 - **Production Go-Live Checklist:** [docs/production-checklist.md](docs/production-checklist.md)
@@ -62,13 +64,13 @@ Works across **PostgreSQL**, **SQLite**, **MySQL**, and **MariaDB** using portab
 
 ```toml
 [dependencies]
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign" }
+laravel-docusign = "0.1"
 ```
 
-Pick an explicit driver feature (or let your `laravel-rust` app supply it):
+Pick an explicit database driver feature for migrations, outbox, models, jobs, and DB commands:
 
 ```toml
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", features = ["database-postgres"] }
+laravel-docusign = { version = "0.1", features = ["database-postgres"] }
 # or: features = ["database-sqlite"]
 # or: features = ["database-mysql"]
 ```

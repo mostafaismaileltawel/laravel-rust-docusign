@@ -4,11 +4,11 @@ This runbook lists every configuration, verification, and operational step requi
 
 ## 1. Dependency Pinning
 
-Pin `laravel-docusign` to a release tag (recommended: `v0.1.0`):
+Pin `laravel-docusign` from **crates.io** (recommended: `"0.1"`):
 
 ```toml
 [dependencies]
-laravel-docusign = { git = "https://github.com/mostafaismaileltawel/laravel-rust-docusign", tag = "v0.1.0", features = ["database-postgres"] }
+laravel-docusign = { version = "0.1", features = ["database-postgres"] }
 ```
 
 Supported database features: `database-postgres`, `database-sqlite`, `database-mysql` (covers both MySQL 8.0 and MariaDB 11). Add `redis` if your app uses Redis queues/cache.
